@@ -78,7 +78,7 @@ export function KpiStrip({ items }: { items: readonly KpiCardItem[] }) {
 
             <div className="mt-2.5 flex items-end justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-xl font-semibold tracking-tight text-text-primary tabular-nums">
+                <p className="truncate text-2xl font-semibold tracking-tight text-text-primary tabular-nums">
                   {item.value}
                 </p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -107,7 +107,7 @@ export function KpiStrip({ items }: { items: readonly KpiCardItem[] }) {
         );
 
         const cardClass =
-          "aa-kpi-stagger aa-card-interactive group relative block rounded-xl border border-border-subtle bg-surface p-4";
+          "aa-kpi-stagger aa-card-interactive group relative block rounded-xl border border-border-subtle bg-surface p-5";
 
         return item.href ? (
           <Link

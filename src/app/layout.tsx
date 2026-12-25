@@ -44,16 +44,17 @@ export default async function RootLayout({
     cookieStore.get("ft_theme")?.value,
   );
   const initialHtmlClass = initialPreference === "dark" ? "dark" : undefined;
+  const htmlClassName = [
+    inter.variable,
+    jetbrainsMono.variable,
+    initialHtmlClass,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
-    <html
-      lang="en"
-      className={initialHtmlClass}
-      suppressHydrationWarning
-    >
-      <body
-        className={`${inter.variable} ${jetbrainsMono.variable} min-h-screen bg-canvas font-sans text-text-primary antialiased`}
-      >
+    <html lang="en" className={htmlClassName} suppressHydrationWarning>
+      <body className="min-h-screen bg-canvas font-sans text-text-primary antialiased">
         <ThemeProvider initialPreference={initialPreference}>
           {children}
         </ThemeProvider>
