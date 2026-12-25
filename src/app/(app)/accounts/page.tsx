@@ -7,6 +7,7 @@ import { PaginationBar } from "@/components/data/pagination-bar";
 import { DetailDrawer } from "@/components/shell/detail-drawer";
 import { Badge, badgeVariantForStatus } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyId } from "@/components/ui/copy-id";
 import {
   Dialog,
   DialogContent,
@@ -62,9 +63,24 @@ export default function AccountsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [selected, setSelected] = useState<AccountDto | null>(null);
-  const [drawerTab, setDrawerTab] = useState<"overview" | "wallets" | "crm">(
-    "overview",
-  );
+  const [drawerTab, setDrawerTab] = useState<
+    "overview" | "wallets" | "transactions" | "holds" | "crm" | "audit"
+  >("overview");
+  const [acctTransfers, setAcctTransfers] = useState<
+    Array<{
+      id: string;
+      status: string;
+      kind: string;
+      amountMinor: string;
+      currency: string;
+      minorUnitExponent: number;
+      memo: string | null;
+      updatedAtMs: number;
+    }>
+  >([]);
+  const [acctAudit, setAcctAudit] = useState<
+    Array<{ id: string; action: string; actorRole: string | null; createdAtMs: number }>
+  >([]);
 
   // Create Account Modal
   const [accountOpen, setAccountOpen] = useState(false);
@@ -120,6 +136,59 @@ export default function AccountsPage() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [loadData, refreshKey]);
+
+  useEffect(() => {
+    if (!selected) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      Promise.allSettled([
+        fetchJson<{
+          data: {
+            items: Array<{
+              id: string;
+              status: string;
+              kind: string;
+              amountMinor: string;
+              currency: string;
+              minorUnitExponent: number;
+              memo: string | null;
+              updatedAtMs: number;
+            }>;
+          };
+        }>(`/api/workspaces/${tenantId}/transfers?limit=15`),
+        fetchJson<{
+          data: {
+            items: Array<{
+              id: string;
+              action: string;
+              actorRole?: string | null;
+              createdAtMs?: number;
+              created_at?: number;
+            }>;
+          };
+        }>(`/api/workspaces/${tenantId}/audit?limit=10`),
+      ]).then(([trRes, auRes]) => {
+        if (cancelled) return;
+        if (trRes.status === "fulfilled") {
+          setAcctTransfers(trRes.value.data.items ?? []);
+        }
+        if (auRes.status === "fulfilled") {
+          setAcctAudit(
+            (auRes.value.data.items ?? []).map((a) => ({
+              id: a.id,
+              action: a.action,
+              actorRole: a.actorRole ?? null,
+              createdAtMs: a.createdAtMs ?? a.created_at ?? Date.now(),
+            })),
+          );
+        }
+      });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [selected, tenantId]);
 
   const handleCreateAccount = async (e: FormEvent) => {
     e.preventDefault();
@@ -545,13 +614,16 @@ export default function AccountsPage() {
           <div className="space-y-4">
             <div
               role="tablist"
-              className="flex gap-1 border-b border-border-subtle pb-px"
+              className="flex flex-wrap gap-1 border-b border-border-subtle pb-px"
             >
               {(
                 [
                   { key: "overview", label: "Overview" },
                   { key: "wallets", label: `Wallets (${selectedWallets.length})` },
+                  { key: "transactions", label: "Transactions" },
+                  { key: "holds", label: "Holds" },
                   { key: "crm", label: "CRM Link" },
+                  { key: "audit", label: "Audit" },
                 ] as const
               ).map((tab) => (
                 <button
@@ -561,7 +633,7 @@ export default function AccountsPage() {
                   aria-selected={drawerTab === tab.key}
                   onClick={() => setDrawerTab(tab.key)}
                   className={cn(
-                    "aa-tab cursor-pointer border-b-2 px-2.5 py-2 text-xs font-medium",
+                    "aa-tab cursor-pointer border-b-2 px-2 py-2 text-[11px] font-medium",
                     drawerTab === tab.key
                       ? "border-accent-primary text-text-primary"
                       : "border-transparent text-text-secondary hover:text-text-primary",
@@ -582,9 +654,13 @@ export default function AccountsPage() {
                 </div>
                 <div className="flex justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
                   <span className="text-text-secondary">KYB Tier</span>
-                  <span className="font-mono text-text-primary">
+                  <span className="font-medium text-text-primary">
                     {selected.kycTier}
                   </span>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
+                  <span className="text-text-secondary">Account ID</span>
+                  <CopyId value={selected.id} label="account ID" />
                 </div>
                 <div className="flex justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
                   <span className="text-text-secondary">Created</span>
@@ -616,7 +692,7 @@ export default function AccountsPage() {
                       className="rounded-lg border border-border-subtle bg-canvas p-3 text-xs"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-mono font-semibold text-text-primary">
+                        <span className="font-semibold text-text-primary">
                           {w.currency}
                         </span>
                         <Badge variant={badgeVariantForStatus(w.status)}>
@@ -649,19 +725,103 @@ export default function AccountsPage() {
               </div>
             ) : null}
 
+            {drawerTab === "transactions" ? (
+              <div className="space-y-2 text-xs">
+                {acctTransfers.length === 0 ? (
+                  <p className="text-text-muted">No recent transfers found in workspace.</p>
+                ) : (
+                  acctTransfers.slice(0, 6).map((tr) => (
+                    <Link
+                      key={tr.id}
+                      href={`/transfers?highlight=${tr.id}`}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-canvas px-3 py-2 hover:bg-surface-hover"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-text-primary">
+                          {tr.memo || tr.kind.replace(/_/g, " ")}
+                        </p>
+                        <p className="text-[10px] text-text-muted tabular-nums">
+                          {formatTimestampShort(tr.updatedAtMs)}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="font-semibold text-text-primary tabular-nums">
+                          {formatMinorUnits(tr.amountMinor, tr.currency, tr.minorUnitExponent)}
+                        </p>
+                        <Badge variant={badgeVariantForStatus(tr.status)} className="text-[10px]">
+                          {tr.status.replace(/_/g, " ")}
+                        </Badge>
+                      </div>
+                    </Link>
+                  ))
+                )}
+              </div>
+            ) : null}
+
+            {drawerTab === "holds" ? (
+              <div className="space-y-2 text-xs">
+                {selectedWallets.filter((w) => BigInt(w.heldMinor) > 0n).length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-border-subtle px-3 py-5 text-center text-text-muted">
+                    Zero active balance holds on this account&apos;s wallets.
+                  </p>
+                ) : (
+                  selectedWallets
+                    .filter((w) => BigInt(w.heldMinor) > 0n)
+                    .map((w) => (
+                      <div
+                        key={w.id}
+                        className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2.5"
+                      >
+                        <div>
+                          <p className="font-medium text-text-primary">{w.currency} Wallet Hold</p>
+                          <CopyId value={w.id} label="wallet ID" className="-ml-1.5 text-[10px]" />
+                        </div>
+                        <span className="font-semibold text-warning-text tabular-nums">
+                          {formatMinorUnits(w.heldMinor, w.currency, w.minorUnitExponent)}
+                        </span>
+                      </div>
+                    ))
+                )}
+              </div>
+            ) : null}
+
+            {drawerTab === "audit" ? (
+              <div className="space-y-2 text-xs">
+                {acctAudit.length === 0 ? (
+                  <p className="text-text-muted">No recent audit events loaded.</p>
+                ) : (
+                  acctAudit.slice(0, 6).map((a) => (
+                    <div
+                      key={a.id}
+                      className="rounded-lg border border-border-subtle bg-canvas px-3 py-2"
+                    >
+                      <p className="font-medium text-text-primary">{a.action}</p>
+                      <p className="mt-0.5 text-[10px] text-text-muted tabular-nums">
+                        {a.actorRole ?? "system"} · {formatTimestampShort(a.createdAtMs)}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : null}
+
             {drawerTab === "crm" ? (
               <div className="space-y-2.5 text-xs">
-                <div className="flex justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
+                <div className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
                   <span className="text-text-secondary">CRM Company ID</span>
-                  <span className="font-mono text-[11px] text-text-primary">
-                    {selected.crmCompanyId ?? "—"}
-                  </span>
+                  {selected.crmCompanyId ? (
+                    <CopyId value={selected.crmCompanyId} label="CRM company ID" />
+                  ) : (
+                    <span className="text-text-muted">—</span>
+                  )}
                 </div>
-                <div className="flex justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
+                <div className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
                   <span className="text-text-secondary">CRM Deal ID</span>
-                  <span className="font-mono text-[11px] text-text-primary">
-                    {selected.crmDealId ?? "—"}
-                  </span>
+                  {selected.crmDealId ? (
+                    <CopyId value={selected.crmDealId} label="CRM deal ID" />
+                  ) : (
+                    <span className="text-text-muted">—</span>
+                  )}
                 </div>
                 {selected.crmCompanyId ? (
                   <a

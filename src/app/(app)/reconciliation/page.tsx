@@ -2,14 +2,17 @@
 
 import { CheckCircle2, Play, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { DetailDrawer } from "@/components/shell/detail-drawer";
 import { Badge, badgeVariantForStatus } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyId } from "@/components/ui/copy-id";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { TableRowsSkeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import {
   ClientApiError,
@@ -58,6 +61,7 @@ export default function ReconciliationPage() {
   const { toast } = useToast();
 
   const [runs, setRuns] = useState<ReconRunItem[]>([]);
+  const [selectedRun, setSelectedRun] = useState<ReconRunItem | null>(null);
   const [exceptions, setExceptions] = useState<ReconExceptionItem[]>([]);
   const [loadedKey, setLoadedKey] = useState("");
   const [runningLevel, setRunningLevel] = useState<string | null>(null);
@@ -273,7 +277,7 @@ export default function ReconciliationPage() {
                     <td className="px-4 py-2.5 font-mono text-[11px] text-text-secondary">
                       {exc.entity_type}:{exc.entity_id.slice(0, 8)}…
                     </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-text-primary">
+                    <td className="px-4 py-2.5 text-right font-medium tabular-nums text-text-primary">
                       {exc.delta_minor !== null && exc.currency
                         ? formatMinorUnits(String(exc.delta_minor), exc.currency)
                         : exc.delta_minor ?? "—"}
@@ -326,17 +330,23 @@ export default function ReconciliationPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
-              {runs.length === 0 ? (
+              {loading && runs.length === 0 ? (
+                <TableRowsSkeleton rows={4} columns={6} label="Loading reconciliation runs" />
+              ) : runs.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-text-secondary">
-                    {loading ? "Loading run history…" : "No reconciliation runs executed yet."}
+                    No reconciliation runs executed yet.
                   </td>
                 </tr>
               ) : (
                 runs.map((run) => (
-                  <tr key={run.id} className="hover:bg-muted/50">
-                    <td className="px-4 py-2.5 font-mono text-[11px] text-text-primary">
-                      {run.id.slice(0, 8)}…
+                  <tr
+                    key={run.id}
+                    onClick={() => setSelectedRun(run)}
+                    className="cursor-pointer transition-colors hover:bg-muted/50"
+                  >
+                    <td className="px-4 py-2.5">
+                      <CopyId value={run.id} label="run ID" truncate={12} className="-ml-1.5" />
                     </td>
                     <td className="px-4 py-2.5 text-text-secondary">{run.level}</td>
                     <td className="px-4 py-2.5">
@@ -360,6 +370,66 @@ export default function ReconciliationPage() {
           </table>
         </div>
       </section>
+
+      <DetailDrawer
+        open={Boolean(selectedRun)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedRun(null);
+        }}
+        title={selectedRun ? `Reconciliation Run (${selectedRun.level})` : "Run"}
+        description={selectedRun?.id}
+        headerBadge={
+          selectedRun ? (
+            <Badge variant={badgeVariantForStatus(selectedRun.status)}>
+              {selectedRun.status.replace("_", " ")}
+            </Badge>
+          ) : undefined
+        }
+      >
+        {selectedRun ? (
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                <span className="block text-[10px] uppercase tracking-[0.06em] text-text-muted">
+                  Records Checked
+                </span>
+                <span className="mt-1 block text-lg font-semibold text-text-primary tabular-nums">
+                  {selectedRun.checked_count}
+                </span>
+              </div>
+              <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                <span className="block text-[10px] uppercase tracking-[0.06em] text-text-muted">
+                  Exceptions Found
+                </span>
+                <span className="mt-1 block text-lg font-semibold text-text-primary tabular-nums">
+                  {selectedRun.exception_count}
+                </span>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
+                <span className="text-text-secondary">Run ID</span>
+                <CopyId value={selectedRun.id} label="run ID" truncate={16} />
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
+                <span className="text-text-secondary">Triggered By</span>
+                <span className="font-medium text-text-primary">{selectedRun.triggered_by}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
+                <span className="text-text-secondary">Started</span>
+                <span className="tabular-nums text-text-primary">{formatTs(selectedRun.started_at)}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
+                <span className="text-text-secondary">Completed</span>
+                <span className="tabular-nums text-text-primary">{formatTs(selectedRun.completed_at)}</span>
+              </div>
+            </div>
+            <p className="rounded-lg border border-border-subtle bg-muted px-3 py-2 text-[11px] text-text-secondary">
+              Verification never auto-mutates ledger rows or cached balances. Mismatches remain in the Exceptions Queue for audited manual resolution.
+            </p>
+          </div>
+        ) : null}
+      </DetailDrawer>
 
       <Dialog
         open={Boolean(resolveTarget)}

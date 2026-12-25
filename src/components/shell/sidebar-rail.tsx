@@ -216,7 +216,7 @@ function RailBody({
               collapsed && "justify-center px-0",
             )}
           >
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-muted font-mono text-[10px] font-semibold text-text-primary">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-muted text-[10px] font-semibold text-text-primary">
               {activeWorkspace.name.slice(0, 2).toUpperCase()}
             </span>
             {!collapsed ? (
@@ -225,7 +225,7 @@ function RailBody({
                   <span className="block truncate text-[11px] font-semibold text-text-primary">
                     {activeWorkspace.name}
                   </span>
-                  <span className="block font-mono text-[10px] text-text-muted">
+                  <span className="block text-[10px] font-medium text-text-muted">
                     {activeWorkspace.role}
                   </span>
                 </span>
@@ -252,7 +252,7 @@ function RailBody({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{ws.name}</span>
-                    <span className="block font-mono text-[10px] text-text-muted">
+                    <span className="block text-[10px] text-text-muted">
                       {ws.role} · {ws.defaultCurrency}
                     </span>
                   </span>

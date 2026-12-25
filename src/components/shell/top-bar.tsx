@@ -206,7 +206,7 @@ export function TopBar({
             <span className="max-w-[130px] truncate font-medium text-text-primary">
               {activeWorkspace.name}
             </span>
-            <Badge variant="accent" className="font-mono text-[10px]">
+            <Badge variant="accent" className="text-[10px]">
               {activeWorkspace.role}
             </Badge>
             <ChevronDown className="h-3 w-3 text-text-muted" />
@@ -226,7 +226,7 @@ export function TopBar({
                 {ws.tenantId === activeWorkspace.tenantId ? (
                   <Check className="h-3.5 w-3.5 text-accent-text" />
                 ) : (
-                  <span className="font-mono text-[10px] text-text-muted">
+                  <span className="text-[10px] text-text-muted">
                     {ws.role}
                   </span>
                 )}
@@ -311,7 +311,7 @@ export function TopBar({
               <p className="truncate font-semibold text-text-primary">
                 {user.name}
               </p>
-              <p className="mt-0.5 font-mono text-[10px] text-text-muted">
+              <p className="mt-0.5 text-[10px] text-text-muted">
                 {activeWorkspace.role} · MFA{" "}
                 {user.twoFactorEnabled ? "enabled" : "optional"}
               </p>

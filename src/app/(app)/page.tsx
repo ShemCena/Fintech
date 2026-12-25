@@ -17,6 +17,12 @@ import { LiquidityBarChart } from "@/components/dashboard/liquidity-bar-chart";
 import { TriagePanel } from "@/components/dashboard/triage-panel";
 import { Badge, badgeVariantForStatus } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyId } from "@/components/ui/copy-id";
+import {
+  ChartSkeleton,
+  KpiStripSkeleton,
+  TableRowsSkeleton,
+} from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import {
   fetchJson,
@@ -39,24 +45,30 @@ export default function TreasuryOverviewPage() {
 
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastVerifiedMs, setLastVerifiedMs] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [simulating, setSimulating] = useState(false);
 
   const loadOverview = useCallback(async () => {
-    setLoading(true);
+    setLoading((prev) => (data === null ? true : prev));
+    setRefreshing(true);
     setError(null);
     try {
       const res = await fetchJson<{ data: OverviewData }>(
         `/api/workspaces/${tenantId}/overview`,
       );
       setData(res.data);
+      setLastVerifiedMs(Date.now());
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not load treasury overview.",
       );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenantId]);
 
   useEffect(() => {
@@ -176,19 +188,28 @@ export default function TreasuryOverviewPage() {
         },
         {
           id: "integrity",
-          label: "Recon & Seal Integrity",
-          value:
-            data.kpis.openExceptionsCount === 0 && data.kpis.ledgerSealHealthy
-              ? "Healthy"
-              : `${data.kpis.openExceptionsCount} open`,
-          sublabel: `${data.kpis.unsealedJournalsCount} unsealed journals`,
+          label: "Ledger Verification",
+          value: (() => {
+            const passed =
+              (data.kpis.unsealedJournalsCount === 0 ? 1 : 0) +
+              (data.kpis.openExceptionsCount === 0 ? 1 : 0);
+            return `${passed}/2 checks`;
+          })(),
+          sublabel:
+            data.kpis.unsealedJournalsCount === 0 &&
+            data.kpis.openExceptionsCount === 0
+              ? "Zero unsealed · 0 open exceptions"
+              : `${data.kpis.unsealedJournalsCount} unsealed · ${data.kpis.openExceptionsCount} open`,
           formula:
-            "Open L1/L2/L3 reconciliation exceptions and count of journals missing zero-sum seals.",
-          pillText: data.kpis.ledgerSealHealthy ? "Sealed" : "Alert",
+            "2 reproducible sandbox checks: (1) all posted journals have zero-sum seals, (2) zero open L1/L2/L3 reconciliation exceptions. Balanced entries alone do not constitute external audit attestation.",
+          pillText:
+            data.kpis.ledgerSealHealthy && data.kpis.openExceptionsCount === 0
+              ? "Passed"
+              : "Review",
           pillVariant:
             data.kpis.ledgerSealHealthy && data.kpis.openExceptionsCount === 0
               ? "success"
-              : "danger",
+              : "warning",
           href: "/reconciliation",
         },
       ]
@@ -203,12 +224,21 @@ export default function TreasuryOverviewPage() {
             Treasury Overview
           </h1>
           <p className="mt-0.5 text-xs text-text-secondary">
-            Live double-entry liquidity, maker-checker queue, reconciliation
-            integrity, and CRM sync health for{" "}
+            Live double-entry liquidity, maker-checker queue, ledger
+            verification, and CRM sync health for{" "}
             <strong className="font-medium text-text-primary">
               {activeWorkspace.name}
             </strong>
             .
+          </p>
+          <p className="mt-1 flex items-center gap-2 text-[11px] text-text-muted tabular-nums">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${refreshing ? "bg-accent-primary animate-pulse" : "bg-success-text"}`}
+              aria-hidden="true"
+            />
+            {lastVerifiedMs
+              ? `Last verified ${formatRelativeTime(lastVerifiedMs)} · ${new Date(lastVerifiedMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+              : "Verifying live positions…"}
           </p>
         </div>
 
@@ -216,11 +246,11 @@ export default function TreasuryOverviewPage() {
           <Button
             variant="secondary"
             size="sm"
-            disabled={loading}
+            disabled={refreshing}
             onClick={() => void loadOverview()}
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
               aria-hidden="true"
             />
             Refresh
@@ -237,6 +267,9 @@ export default function TreasuryOverviewPage() {
               <Sparkles className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
             )}
             Simulate CRM Deal Won
+            <Badge variant="warning" className="ml-0.5 px-1.5 py-0 text-[9px] uppercase">
+              Simulated
+            </Badge>
           </Button>
           <Link
             href="/transfers?new=1"
@@ -259,20 +292,26 @@ export default function TreasuryOverviewPage() {
 
       {/* KPI Strip */}
       {loading && !data ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-[108px] animate-pulse rounded-xl border border-border-subtle bg-surface"
-            />
-          ))}
-        </div>
+        <KpiStripSkeleton count={4} />
       ) : data ? (
         <KpiStrip items={kpiItems} />
       ) : null}
 
       {/* Locked-height main row: Liquidity Chart (7) + Needs Attention Triage (5) */}
-      {data ? (
+      {loading && !data ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:grid-rows-[440px]">
+          <div className="min-h-0 lg:col-span-7">
+            <ChartSkeleton />
+          </div>
+          <div className="min-h-0 lg:col-span-5">
+            <div className="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+              <table className="w-full text-left text-xs">
+                <TableRowsSkeleton rows={6} columns={2} label="Loading triage queue" />
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : data ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:grid-rows-[440px]">
           <div className="min-h-0 lg:col-span-7">
             <LiquidityBarChart
@@ -340,9 +379,7 @@ export default function TreasuryOverviewPage() {
                           >
                             {tr.memo || `${tr.kind.replace(/_/g, " ")} transfer`}
                           </Link>
-                          <p className="font-mono text-[10px] text-text-muted">
-                            {tr.id.slice(0, 13)}…
-                          </p>
+                          <CopyId value={tr.id} label="transfer ID" className="mt-0.5 -ml-1.5 text-[10px] text-text-muted" />
                         </td>
                         <td className="px-4 py-2.5">
                           <Badge variant={badgeVariantForStatus(tr.status)}>
@@ -370,12 +407,10 @@ export default function TreasuryOverviewPage() {
                           >
                             {j.description}
                           </Link>
-                          <p className="font-mono text-[10px] text-text-muted">
-                            {j.id}
-                          </p>
+                          <CopyId value={j.id} label="journal ID" className="mt-0.5 -ml-1.5 text-[10px] text-text-muted" />
                         </td>
                         <td className="px-4 py-2.5">
-                          <Badge variant="neutral" className="font-mono">
+                          <Badge variant="neutral">
                             {j.journalType}
                           </Badge>
                         </td>

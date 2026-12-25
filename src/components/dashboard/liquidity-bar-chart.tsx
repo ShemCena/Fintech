@@ -74,8 +74,7 @@ export function LiquidityBarChart({
             {heading}
           </h2>
           <p className="mt-0.5 text-[11px] text-text-muted tabular-nums">
-            Live paired <span className="font-mono">:available</span> /{" "}
-            <span className="font-mono">:held</span> ledger projections
+            Live paired available / held ledger projections (per currency, never blended)
           </p>
         </div>
 
@@ -138,7 +137,7 @@ export function LiquidityBarChart({
                     <span className="truncate font-medium text-text-primary">
                       {wallet.accountName}
                     </span>
-                    <Badge variant="neutral" className="font-mono text-[10px]">
+                    <Badge variant="neutral" className="text-[10px]">
                       {wallet.currency}
                     </Badge>
                   </div>
@@ -172,7 +171,7 @@ export function LiquidityBarChart({
           </span>
           {currencyTotals.map((t) => (
             <span key={t.currency} className="tabular-nums">
-              <span className="font-mono text-text-muted">{t.currency}:</span>{" "}
+              <span className="text-text-muted">{t.currency}:</span>{" "}
               <strong className="text-text-primary">
                 {formatMinorUnits(
                   mode === "held"

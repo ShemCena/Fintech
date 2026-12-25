@@ -51,8 +51,108 @@ export async function GET(
     const actor = await requireTenantActor(req, tenantId);
     requirePermission(actor, "ledger:read");
 
+    const view = req.nextUrl.searchParams.get("view") ?? "journals";
     const page = parsePageParams(req.nextUrl.searchParams);
+    const pageNum = Math.max(
+      1,
+      Math.trunc(Number(req.nextUrl.searchParams.get("page") ?? "1") || 1),
+    );
     const cursor = req.nextUrl.searchParams.get("cursor");
+
+    if (view === "accounts") {
+      const rows = await batch.queryAll<{
+        id: string;
+        wallet_id: string | null;
+        code: string;
+        type: string;
+        currency: string;
+        minor_unit_exponent: number;
+        normal_balance: string;
+        allow_negative: number;
+        status: string;
+        balance_minor: number | null;
+        updated_at: number | null;
+      }>(
+        `SELECT a."id", a."wallet_id", a."code", a."type", a."currency",
+                a."minor_unit_exponent", a."normal_balance", a."allow_negative",
+                a."status", b."balance_minor", b."updated_at"
+         FROM "ledger_accounts" a
+         LEFT JOIN "ledger_account_balances" b ON b."account_id" = a."id"
+         WHERE a."tenant_id" = ?
+         ORDER BY a."code" ASC
+         LIMIT ? OFFSET ?`,
+        [tenantId, page.limit, (pageNum - 1) * page.limit],
+      );
+      return jsonOk(
+        {
+          items: rows.map((r) => ({
+            id: r.id,
+            walletId: r.wallet_id,
+            code: r.code,
+            type: r.type,
+            currency: r.currency,
+            minorUnitExponent: r.minor_unit_exponent,
+            normalBalance: r.normal_balance,
+            allowNegative: r.allow_negative === 1,
+            status: r.status,
+            balanceMinor: fromDbInt(r.balance_minor ?? 0, "balance_minor").toString(),
+            updatedAtMs: r.updated_at,
+          })),
+          page: pageNum,
+          limit: page.limit,
+        },
+        correlationId,
+      );
+    }
+
+    if (view === "entries") {
+      const rows = await batch.queryAll<{
+        id: string;
+        journal_id: string;
+        account_id: string;
+        account_code: string;
+        direction: string;
+        amount_minor: number;
+        currency: string;
+        minor_unit_exponent: number;
+        entry_seq: number;
+        journal_type: string;
+        posted_at: number;
+      }>(
+        `SELECT e."id", e."journal_id", e."account_id", a."code" AS "account_code",
+                e."direction", e."amount_minor", e."currency",
+                e."minor_unit_exponent", e."entry_seq",
+                j."journal_type", j."posted_at"
+         FROM "ledger_entries" e
+         INNER JOIN "ledger_journals" j ON j."id" = e."journal_id"
+         INNER JOIN "ledger_accounts" a ON a."id" = e."account_id"
+         WHERE e."tenant_id" = ?
+         ORDER BY j."posted_at" DESC, e."journal_id" DESC, e."entry_seq" ASC
+         LIMIT ? OFFSET ?`,
+        [tenantId, page.limit, (pageNum - 1) * page.limit],
+      );
+      return jsonOk(
+        {
+          items: rows.map((r) => ({
+            id: r.id,
+            journalId: r.journal_id,
+            accountId: r.account_id,
+            accountCode: r.account_code,
+            direction: r.direction,
+            amountMinor: fromDbInt(r.amount_minor, "amount_minor").toString(),
+            currency: r.currency,
+            minorUnitExponent: r.minor_unit_exponent,
+            entrySeq: r.entry_seq,
+            journalType: r.journal_type,
+            postedAtMs: r.posted_at,
+          })),
+          page: pageNum,
+          limit: page.limit,
+        },
+        correlationId,
+      );
+    }
+
     const result = await listLedgerJournals(batch, {
       tenantId,
       limit: page.limit,

@@ -6,14 +6,46 @@ import { PaginationBar } from "@/components/data/pagination-bar";
 import { DetailDrawer } from "@/components/shell/detail-drawer";
 import { Badge, badgeVariantForStatus } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyId } from "@/components/ui/copy-id";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { TableRowsSkeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
-import { ClientApiError, fetchJson, useWorkspace } from "@/lib/fintech-api";
+import { ClientApiError, fetchJson, formatMinorUnits, useWorkspace } from "@/lib/fintech-api";
+
+type LedgerView = "journals" | "accounts" | "entries";
+
+interface LedgerAccountItem {
+  id: string;
+  walletId: string | null;
+  code: string;
+  type: string;
+  currency: string;
+  minorUnitExponent: number;
+  normalBalance: string;
+  allowNegative: boolean;
+  status: string;
+  balanceMinor: string;
+  updatedAtMs: number | null;
+}
+
+interface LedgerEntryItem {
+  id: string;
+  journalId: string;
+  accountId: string;
+  accountCode: string;
+  direction: string;
+  amountMinor: string;
+  currency: string;
+  minorUnitExponent: number;
+  entrySeq: number;
+  journalType: string;
+  postedAtMs: number;
+}
 
 interface LedgerJournalItem {
   id: string;
@@ -55,7 +87,10 @@ export default function LedgerPage() {
   const { tenantId, refreshKey, refreshCounts } = useWorkspace();
   const { toast } = useToast();
 
+  const [view, setView] = useState<LedgerView>("journals");
   const [items, setItems] = useState<LedgerJournalItem[]>([]);
+  const [accounts, setAccounts] = useState<LedgerAccountItem[]>([]);
+  const [entries, setEntries] = useState<LedgerEntryItem[]>([]);
   const [cursorState, setCursorState] = useState<{
     scope: string;
     stack: (string | null)[];
@@ -142,6 +177,25 @@ export default function LedgerPage() {
     };
   }, [currentCursor, requestKey, tenantId]);
 
+  useEffect(() => {
+    if (view === "journals") return;
+    let cancelled = false;
+    fetchJson<{ data: { items: LedgerAccountItem[] | LedgerEntryItem[] } }>(
+      `/api/workspaces/${tenantId}/ledger/journals?view=${view}&limit=50`,
+    )
+      .then((res) => {
+        if (cancelled) return;
+        if (view === "accounts") setAccounts(res.data.items as LedgerAccountItem[]);
+        else setEntries(res.data.items as LedgerEntryItem[]);
+      })
+      .catch(() => {
+        // Error banner handled gently via refresh button.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshKey, tenantId, view]);
+
   const openReverseModal = (journal: LedgerJournalItem) => {
     setReverseTarget(journal);
     setReverseReason("");
@@ -227,6 +281,116 @@ export default function LedgerPage() {
         </div>
       ) : null}
 
+      <div className="flex items-center gap-1 border-b border-border-subtle">
+        {(
+          [
+            { key: "journals", label: "Journals" },
+            { key: "accounts", label: "Accounts" },
+            { key: "entries", label: "Entries" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setView(tab.key)}
+            className={`aa-tab cursor-pointer border-b-2 px-3 py-2 text-xs font-medium ${
+              view === tab.key
+                ? "border-accent-primary text-text-primary"
+                : "border-transparent text-text-secondary hover:text-text-primary"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {view === "accounts" ? (
+        <div className="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-border-subtle bg-muted text-[11px] font-medium uppercase tracking-wider text-text-secondary">
+                  <th className="px-4 py-2.5">Account Code</th>
+                  <th className="px-4 py-2.5">Type</th>
+                  <th className="px-4 py-2.5">Normal</th>
+                  <th className="px-4 py-2.5">Currency</th>
+                  <th className="px-4 py-2.5">Status</th>
+                  <th className="px-4 py-2.5 text-right">Posted Balance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-subtle">
+                {accounts.length === 0 ? (
+                  <TableRowsSkeleton rows={5} columns={6} label="Loading ledger accounts" />
+                ) : (
+                  accounts.map((a) => (
+                    <tr key={a.id} className="hover:bg-muted/60">
+                      <td className="px-4 py-2.5">
+                        <CopyId value={a.code} label="account code" truncate={32} className="-ml-1.5" />
+                      </td>
+                      <td className="px-4 py-2.5 text-text-secondary">{a.type}</td>
+                      <td className="px-4 py-2.5 text-text-secondary">{a.normalBalance}</td>
+                      <td className="px-4 py-2.5 font-medium text-text-secondary">{a.currency}</td>
+                      <td className="px-4 py-2.5">
+                        <Badge variant={badgeVariantForStatus(a.status)}>{a.status}</Badge>
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-text-primary tabular-nums">
+                        {formatMinorUnits(a.balanceMinor, a.currency, a.minorUnitExponent)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
+      {view === "entries" ? (
+        <div className="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[740px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-border-subtle bg-muted text-[11px] font-medium uppercase tracking-wider text-text-secondary">
+                  <th className="px-4 py-2.5">Journal</th>
+                  <th className="px-4 py-2.5">Account</th>
+                  <th className="px-4 py-2.5">Direction</th>
+                  <th className="px-4 py-2.5">Currency</th>
+                  <th className="px-4 py-2.5 text-right">Amount</th>
+                  <th className="px-4 py-2.5 text-right">Posted</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-subtle">
+                {entries.length === 0 ? (
+                  <TableRowsSkeleton rows={6} columns={6} label="Loading ledger entries" />
+                ) : (
+                  entries.map((e) => (
+                    <tr key={e.id} className="hover:bg-muted/60">
+                      <td className="px-4 py-2.5">
+                        <CopyId value={e.journalId} label="journal ID" truncate={12} className="-ml-1.5" />
+                      </td>
+                      <td className="px-4 py-2.5 text-text-secondary">{e.accountCode}</td>
+                      <td className="px-4 py-2.5">
+                        <Badge variant={e.direction === "debit" ? "accent" : "success"}>
+                          {e.direction}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-text-secondary">{e.currency}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-text-primary tabular-nums">
+                        {formatMinorUnits(e.amountMinor, e.currency, e.minorUnitExponent)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-text-secondary tabular-nums whitespace-nowrap">
+                        {formatTs(e.postedAtMs)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
+      {view === "journals" ? (
       <div className="overflow-hidden rounded-xl border border-border-subtle bg-surface">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] border-collapse text-left text-xs">
@@ -243,11 +407,7 @@ export default function LedgerPage() {
             </thead>
             <tbody className="divide-y divide-border-subtle">
               {loading && items.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-text-secondary">
-                    Loading sealed ledger journals…
-                  </td>
-                </tr>
+                <TableRowsSkeleton rows={6} columns={7} label="Loading sealed ledger journals" />
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-text-secondary">
@@ -261,8 +421,8 @@ export default function LedgerPage() {
                     onClick={() => setSelected(j)}
                     className="cursor-pointer transition-colors hover:bg-muted/70"
                   >
-                    <td className="px-4 py-2.5 font-mono text-[11px] text-text-primary tabular-nums">
-                      {shortId(j.id)}
+                    <td className="px-4 py-2.5">
+                      <CopyId value={j.id} label="journal ID" truncate={12} className="-ml-1.5" />
                     </td>
                     <td className="px-4 py-2.5">
                       <Badge variant={j.journal_type === "reversal" ? "warning" : "accent"}>
@@ -272,14 +432,14 @@ export default function LedgerPage() {
                     <td className="max-w-[260px] truncate px-4 py-2.5 text-text-primary">
                       {j.description}
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-[11px] text-text-secondary">
+                    <td className="px-4 py-2.5 font-medium text-text-secondary">
                       {j.currency}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-[11px] text-text-secondary">
                       {j.reference_type}:{shortId(j.reference_id)}
                     </td>
                     <td className="px-4 py-2.5">
-                      <Badge variant={badgeVariantForStatus("sealed")}>sealed</Badge>
+                      <Badge variant={badgeVariantForStatus("sealed")}>balanced</Badge>
                     </td>
                     <td className="px-4 py-2.5 text-right text-text-secondary tabular-nums whitespace-nowrap">
                       {formatTs(j.posted_at)}
@@ -304,6 +464,7 @@ export default function LedgerPage() {
           }}
         />
       </div>
+      ) : null}
 
       <DetailDrawer
         open={Boolean(selected)}

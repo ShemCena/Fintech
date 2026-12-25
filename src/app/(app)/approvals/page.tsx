@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PaginationBar } from "@/components/data/pagination-bar";
 import { Badge, badgeVariantForStatus } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyId } from "@/components/ui/copy-id";
 import {
   Dialog,
   DialogContent,
@@ -288,24 +289,22 @@ export default function ApprovalsPage() {
                     <Badge variant={badgeVariantForStatus(item.status)}>
                       {item.status}
                     </Badge>
-                    <Badge variant="neutral" className="font-mono text-[10px]">
+                    <Badge variant="neutral" className="text-[10px]">
                       {item.policyVersion}
                     </Badge>
                   </div>
-                  <p className="text-xs text-text-secondary">
-                    {item.subjectType.replace(/_/g, " ")} ·{" "}
-                    <span className="font-mono text-[11px]">
-                      {item.subjectId}
-                    </span>
-                  </p>
-                  <p className="text-[11px] text-text-muted">
-                    Rule: <span className="font-mono">{item.reason}</span> ·
-                    Hash:{" "}
-                    <span className="font-mono">
-                      {item.payloadHash.slice(0, 12)}…
-                    </span>{" "}
-                    · Expires {formatTimestampShort(item.expiresAtMs)}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-text-secondary">
+                    <span>{item.subjectType.replace(/_/g, " ")}</span>
+                    <span>·</span>
+                    <CopyId value={item.subjectId} label="subject ID" truncate={14} />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-muted">
+                    <span>Rule: <strong className="font-medium text-text-secondary">{item.reason}</strong></span>
+                    <span>·</span>
+                    <span>Hash:</span>
+                    <CopyId value={item.payloadHash} label="payloadHash" truncate={12} className="text-[10px]" />
+                    <span>· Expires {formatTimestampShort(item.expiresAtMs)}</span>
+                  </div>
                 </div>
 
                 {item.status === "pending" ? (
@@ -368,9 +367,7 @@ export default function ApprovalsPage() {
               Integer minor-unit caps per currency (`tenant_transfer_limits`).
             </p>
           </div>
-          <Badge variant="accent" className="font-mono">
-            flat-v1
-          </Badge>
+          <Badge variant="accent">flat-v1</Badge>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -393,7 +390,7 @@ export default function ApprovalsPage() {
               ) : (
                 limits.map((lim) => (
                   <tr key={lim.currency} className="hover:bg-surface-hover">
-                    <td className="px-4 py-2.5 font-mono font-medium text-text-primary">
+                    <td className="px-4 py-2.5 font-medium text-text-primary">
                       {lim.currency}
                     </td>
                     <td className="px-4 py-2.5 text-right text-text-primary tabular-nums">
@@ -547,7 +544,7 @@ export default function ApprovalsPage() {
                 required
                 value={threshold}
                 onChange={(e) => setThreshold(e.target.value)}
-                className={cn(INPUT_CLASS, "font-mono tabular-nums")}
+                className={cn(INPUT_CLASS, "tabular-nums")}
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -559,7 +556,7 @@ export default function ApprovalsPage() {
                   required
                   value={perTx}
                   onChange={(e) => setPerTx(e.target.value)}
-                  className={cn(INPUT_CLASS, "font-mono tabular-nums")}
+                  className={cn(INPUT_CLASS, "tabular-nums")}
                 />
               </div>
               <div className="space-y-1">
@@ -570,7 +567,7 @@ export default function ApprovalsPage() {
                   required
                   value={daily}
                   onChange={(e) => setDaily(e.target.value)}
-                  className={cn(INPUT_CLASS, "font-mono tabular-nums")}
+                  className={cn(INPUT_CLASS, "tabular-nums")}
                 />
               </div>
             </div>

@@ -15,6 +15,7 @@ import { PaginationBar } from "@/components/data/pagination-bar";
 import { useTheme } from "@/components/theme-provider";
 import { Badge, badgeVariantForStatus } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyId } from "@/components/ui/copy-id";
 import { useToast } from "@/components/ui/toast";
 import { ClientApiError, fetchJson, useWorkspace } from "@/lib/fintech-api";
 
@@ -302,6 +303,9 @@ export default function SettingsPage() {
               >
                 <Zap className="h-3.5 w-3.5" aria-hidden="true" />
                 {simulating ? "Simulating…" : "Simulate CRM Deal Won"}
+                <Badge variant="warning" className="ml-0.5 px-1.5 py-0 text-[9px] uppercase">
+                  Sim
+                </Badge>
               </Button>
             </div>
           </div>
@@ -329,8 +333,8 @@ export default function SettingsPage() {
                   ) : (
                     outbox.map((ev) => (
                       <tr key={ev.id} className="hover:bg-muted/50">
-                        <td className="px-4 py-2.5 font-mono text-[11px] text-text-primary">
-                          {ev.id.slice(0, 14)}…
+                        <td className="px-4 py-2.5">
+                          <CopyId value={ev.id} label="event ID" truncate={14} className="-ml-1.5" />
                         </td>
                         <td className="px-4 py-2.5 font-mono text-[11px] text-text-secondary">
                           {ev.event_type} (v{ev.aggregate_version})

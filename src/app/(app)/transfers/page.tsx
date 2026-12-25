@@ -6,12 +6,14 @@ import { PaginationBar } from "@/components/data/pagination-bar";
 import { DetailDrawer } from "@/components/shell/detail-drawer";
 import { Badge, badgeVariantForStatus } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyId } from "@/components/ui/copy-id";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { TableRowsSkeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import {
   cn,
@@ -367,11 +369,7 @@ export default function TransfersPage() {
             </thead>
             <tbody className="divide-y divide-border-subtle">
               {loading && filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-text-muted">
-                    Loading transfers…
-                  </td>
-                </tr>
+                <TableRowsSkeleton rows={5} columns={5} label="Loading transfers" />
               ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-4 py-10 text-center">
@@ -391,12 +389,10 @@ export default function TransfersPage() {
                       <p className="font-medium text-text-primary">
                         {tr.memo || `${tr.kind.replace(/_/g, " ")} transfer`}
                       </p>
-                      <p className="font-mono text-[10px] text-text-muted">
-                        {tr.id}
-                      </p>
+                      <CopyId value={tr.id} label="transfer ID" className="mt-0.5 -ml-1.5 text-[10px] text-text-muted" />
                     </td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-text-secondary">
-                      {tr.kind}
+                    <td className="px-4 py-3 text-xs text-text-secondary">
+                      {tr.kind.replace(/_/g, " ")}
                     </td>
                     <td className="px-4 py-3">
                       <Badge variant={badgeVariantForStatus(tr.status)}>
@@ -435,15 +431,14 @@ export default function TransfersPage() {
         />
       </section>
 
-      {/* Compressed 2-col New Transfer Modal */}
+      {/* 640px New Transfer Dialog with Pre-Submit Breakdown */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogTitle>New Transfer (Non-Optimistic)</DialogTitle>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogTitle>New Transfer</DialogTitle>
           <DialogDescription className="mt-1">
-            Bound to stable{" "}
-            <span className="font-mono text-text-primary">
-              Idempotency-Key: {idemKey.slice(0, 12)}…
-            </span>
+            Non-optimistic submission bound to{" "}
+            <CopyId value={idemKey} label="Idempotency-Key" truncate={14} className="inline-flex align-middle" />
+            . Re-submitting after a timeout reuses this exact key.
           </DialogDescription>
           <form onSubmit={handleCreate} className="mt-4 space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -471,7 +466,7 @@ export default function TransfersPage() {
                   onChange={(e) =>
                     setCurrency(e.target.value as "USD" | "EUR" | "GBP")
                   }
-                  className={cn(INPUT_CLASS, "font-mono")}
+                  className={INPUT_CLASS}
                 >
                   <option value="USD">USD</option>
                   <option value="EUR">EUR</option>
@@ -563,6 +558,39 @@ export default function TransfersPage() {
                 placeholder="Q4 vendor settlement"
                 className={INPUT_CLASS}
               />
+            </div>
+
+            <div className="rounded-xl border border-border-subtle bg-muted p-3.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-text-primary">
+                  Pre-Submit Breakdown
+                </span>
+                <Badge variant="warning" className="text-[10px] uppercase">
+                  Simulated Rail
+                </Badge>
+              </div>
+              <dl className="mt-2.5 space-y-1.5 tabular-nums">
+                <div className="flex justify-between">
+                  <dt className="text-text-secondary">Transfer amount</dt>
+                  <dd className="font-medium text-text-primary">
+                    {amountInput || "0.00"} {currency}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-text-secondary">Sandbox rail fee</dt>
+                  <dd className="text-text-secondary">0.00 {currency}</dd>
+                </div>
+                <div className="flex justify-between border-t border-border-subtle pt-1.5 font-semibold">
+                  <dt className="text-text-primary">Total debit</dt>
+                  <dd className="text-text-primary">
+                    {amountInput || "0.00"} {currency}
+                  </dd>
+                </div>
+                <div className="flex justify-between text-[11px] text-text-muted">
+                  <dt>Workflow</dt>
+                  <dd>Creates draft · authorization holds funds separately from settlement</dd>
+                </div>
+              </dl>
             </div>
 
             {createErr ? (
@@ -685,30 +713,26 @@ export default function TransfersPage() {
             <div className="space-y-2">
               <div className="flex justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
                 <span className="text-text-secondary">Kind</span>
-                <span className="font-mono text-text-primary">
-                  {selected.kind}
+                <span className="font-medium text-text-primary">
+                  {selected.kind.replace(/_/g, " ")}
                 </span>
               </div>
               <div className="flex justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
                 <span className="text-text-secondary">Version</span>
-                <span className="font-mono text-text-primary tabular-nums">
+                <span className="text-text-primary tabular-nums">
                   v{selected.version}
                 </span>
               </div>
-              <div className="space-y-1 rounded-lg border border-border-subtle bg-canvas px-3 py-2">
-                <span className="block text-[11px] text-text-secondary">
+              <div className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
+                <span className="text-[11px] text-text-secondary">
                   SHA-256 payloadHash
                 </span>
-                <code className="block truncate font-mono text-[10px] text-text-primary">
-                  {selected.payloadHash}
-                </code>
+                <CopyId value={selected.payloadHash} label="payloadHash" truncate={16} />
               </div>
               {selected.providerSettlementRef ? (
-                <div className="flex justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
+                <div className="flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-3 py-2">
                   <span className="text-text-secondary">Settlement Ref</span>
-                  <span className="font-mono text-[11px] text-text-primary">
-                    {selected.providerSettlementRef}
-                  </span>
+                  <CopyId value={selected.providerSettlementRef} label="settlement ref" truncate={18} />
                 </div>
               ) : null}
             </div>

@@ -5,12 +5,14 @@ import { useCallback, useEffect, useState } from "react";
 import { PaginationBar } from "@/components/data/pagination-bar";
 import { Badge, badgeVariantForStatus } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CopyId } from "@/components/ui/copy-id";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { TableRowsSkeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { ClientApiError, fetchJson, useWorkspace } from "@/lib/fintech-api";
 
@@ -267,6 +269,21 @@ export default function OnboardingPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 py-2.5 text-[11px]">
+        <Badge variant="warning" className="text-[10px] uppercase">
+          Simulated
+        </Badge>
+        <span className="text-text-secondary">Progression:</span>
+        {["Draft", "Submitted", "Under Review", "Action Required", "Approved / Rejected"].map(
+          (step, idx, arr) => (
+            <span key={step} className="inline-flex items-center gap-1.5 font-medium text-text-primary">
+              <span className="rounded-md bg-muted px-2 py-0.5 text-[11px]">{step}</span>
+              {idx < arr.length - 1 ? <span className="text-text-muted">→</span> : null}
+            </span>
+          ),
+        )}
+      </div>
+
       <div className="flex flex-wrap items-center gap-1.5">
         {STATUS_FILTERS.map((st) => (
           <button
@@ -300,11 +317,7 @@ export default function OnboardingPage() {
             </thead>
             <tbody className="divide-y divide-border-subtle">
               {loading && items.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-text-secondary">
-                    Loading KYB applications…
-                  </td>
-                </tr>
+                <TableRowsSkeleton rows={5} columns={7} label="Loading KYB applications" />
               ) : filteredItems.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-text-secondary">
@@ -320,17 +333,23 @@ export default function OnboardingPage() {
                         <div className="font-medium text-text-primary">
                           {app.legalName}
                         </div>
-                        <div className="font-mono text-[10px] text-text-secondary">
-                          {app.id.slice(0, 8)}… · {app.providerRef ?? "draft"}
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-text-secondary">
+                          <CopyId value={app.id} label="KYB case ID" truncate={10} className="-ml-1.5 text-[10px]" />
+                          <span>· {app.providerRef ?? "draft"}</span>
                         </div>
                       </td>
-                      <td className="px-4 py-2.5 font-mono text-[11px] text-text-secondary">
+                      <td className="px-4 py-2.5 text-[11px] text-text-secondary">
                         {app.countryCode}
                       </td>
                       <td className="px-4 py-2.5">
-                        <Badge variant={badgeVariantForStatus(app.status)}>
-                          {app.status.replace("_", " ")}
-                        </Badge>
+                        <div className="flex items-center gap-1.5">
+                          <Badge variant={badgeVariantForStatus(app.status)}>
+                            {app.status.replace("_", " ")}
+                          </Badge>
+                          <Badge variant="warning" className="px-1.5 py-0 text-[9px] uppercase">
+                            Sim
+                          </Badge>
+                        </div>
                       </td>
                       <td className="px-4 py-2.5 text-text-secondary">{app.tier}</td>
                       <td className="px-4 py-2.5 font-mono text-[11px] text-text-secondary">
