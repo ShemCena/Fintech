@@ -60,7 +60,8 @@ interface TransferEventDto {
 interface WalletOption {
   id: string;
   currency: string;
-  availableMinor: string;
+  availableMinor?: string;
+  availableBalanceMinor?: string;
   minorUnitExponent: number;
 }
 
@@ -431,17 +432,17 @@ export default function TransfersPage() {
         />
       </section>
 
-      {/* 640px New Transfer Dialog with Pre-Submit Breakdown */}
+      {/* Compact New Transfer Dialog (fits 1280x720 with zero internal scrollbar) */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="sm:max-w-2xl">
+        <DialogContent className="sm:max-w-[520px]">
           <DialogTitle>New Transfer</DialogTitle>
-          <DialogDescription className="mt-1">
-            Non-optimistic submission bound to{" "}
-            <CopyId value={idemKey} label="Idempotency-Key" truncate={14} className="inline-flex align-middle" />
-            . Re-submitting after a timeout reuses this exact key.
+          <DialogDescription className="mt-0.5 text-[11px]">
+            Bound to{" "}
+            <CopyId value={idemKey} label="Idempotency-Key" truncate={12} className="inline-flex align-middle text-[10px]" />{" "}
+            (reused on retry).
           </DialogDescription>
-          <form onSubmit={handleCreate} className="mt-4 space-y-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <form onSubmit={handleCreate} className="mt-3 space-y-2.5">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div className="space-y-1">
                 <label className="block text-xs font-medium text-text-secondary">
                   Kind
@@ -484,17 +485,20 @@ export default function TransfersPage() {
                 >
                   {wallets
                     .filter((w) => w.currency === currency)
-                    .map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.id.slice(0, 8)}… (
-                        {formatMinorUnits(
-                          w.availableMinor,
-                          w.currency,
-                          w.minorUnitExponent,
-                        )}
-                        )
-                      </option>
-                    ))}
+                    .map((w) => {
+                      const avail = w.availableBalanceMinor ?? w.availableMinor ?? "0";
+                      return (
+                        <option key={w.id} value={w.id}>
+                          {w.id.slice(0, 8)}… (
+                          {formatMinorUnits(
+                            avail,
+                            w.currency,
+                            w.minorUnitExponent,
+                          )}
+                          )
+                        </option>
+                      );
+                    })}
                 </select>
               </div>
               <div className="space-y-1">
@@ -560,37 +564,16 @@ export default function TransfersPage() {
               />
             </div>
 
-            <div className="rounded-xl border border-border-subtle bg-muted p-3.5 text-xs">
-              <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-muted px-3 py-2 text-[11px] tabular-nums">
+              <div className="min-w-0">
                 <span className="font-semibold text-text-primary">
-                  Pre-Submit Breakdown
+                  Total debit: {amountInput || "0.00"} {currency}
                 </span>
-                <Badge variant="warning" className="text-[10px] uppercase">
-                  Simulated Rail
-                </Badge>
+                <span className="ml-2 text-text-muted">Fee: 0.00</span>
               </div>
-              <dl className="mt-2.5 space-y-1.5 tabular-nums">
-                <div className="flex justify-between">
-                  <dt className="text-text-secondary">Transfer amount</dt>
-                  <dd className="font-medium text-text-primary">
-                    {amountInput || "0.00"} {currency}
-                  </dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-text-secondary">Sandbox rail fee</dt>
-                  <dd className="text-text-secondary">0.00 {currency}</dd>
-                </div>
-                <div className="flex justify-between border-t border-border-subtle pt-1.5 font-semibold">
-                  <dt className="text-text-primary">Total debit</dt>
-                  <dd className="text-text-primary">
-                    {amountInput || "0.00"} {currency}
-                  </dd>
-                </div>
-                <div className="flex justify-between text-[11px] text-text-muted">
-                  <dt>Workflow</dt>
-                  <dd>Creates draft · authorization holds funds separately from settlement</dd>
-                </div>
-              </dl>
+              <Badge variant="warning" className="shrink-0 px-1.5 py-0 text-[9px] uppercase">
+                Simulated Rail
+              </Badge>
             </div>
 
             {createErr ? (

@@ -76,13 +76,15 @@ export function KpiStrip({ items }: { items: readonly KpiCardItem[] }) {
               <KpiInfoButton label={item.label} formula={item.formula} />
             </div>
 
-            <div className="mt-2.5 flex items-end justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate text-2xl font-semibold tracking-tight text-text-primary tabular-nums">
+            <div className="mt-2.5 flex items-end justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="whitespace-nowrap text-xl font-semibold tracking-tight text-text-primary tabular-nums">
                   {item.value}
                 </p>
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <Badge variant={item.pillVariant}>{item.pillText}</Badge>
+                <div className="mt-1.5 flex flex-nowrap items-center gap-1.5 overflow-hidden">
+                  <Badge variant={item.pillVariant} className="shrink-0">
+                    {item.pillText}
+                  </Badge>
                   <span className="truncate text-[11px] text-text-muted">
                     {item.sublabel}
                   </span>
@@ -92,7 +94,7 @@ export function KpiStrip({ items }: { items: readonly KpiCardItem[] }) {
                 <SparklineSvg
                   data={item.sparkline}
                   tone={item.sparklineTone ?? "accent"}
-                  className="hidden sm:block"
+                  className="hidden h-8 w-16 shrink-0 2xl:block"
                 />
               ) : null}
             </div>

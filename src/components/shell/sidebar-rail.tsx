@@ -2,7 +2,6 @@
 
 import {
   ArrowLeftRight,
-  ArrowUpRight,
   BookOpen,
   Building2,
   Check,
@@ -104,7 +103,6 @@ function RailBody({
     workspaces,
     activeWorkspace,
     counts,
-    crmAppUrl,
     switchingTenantId,
     switchWorkspace,
   } = useWorkspace();
@@ -193,19 +191,8 @@ function RailBody({
         ))}
       </nav>
 
-      {/* Footer: Workspace Switcher + Cross-App Link (ZERO Sign-Out inside rail) */}
-      <div className="shrink-0 space-y-2 border-t border-border-subtle p-2.5">
-        {!collapsed ? (
-          <a
-            href={crmAppUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="aa-press flex items-center justify-between rounded-lg border border-border-subtle bg-canvas px-2.5 py-1.5 text-[11px] font-medium text-text-secondary hover:border-border-strong hover:text-text-primary"
-          >
-            <span>Open CRM</span>
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
-        ) : null}
+      {/* Footer: Workspace Switcher (ZERO Sign-Out or Open CRM link in rail) */}
+      <div className="shrink-0 border-t border-border-subtle p-2.5">
 
         <DropdownMenu className="w-full">
           <DropdownMenuTrigger

@@ -443,7 +443,7 @@ export default function OnboardingPage() {
           if (!open && !submitting) setCreateOpen(false);
         }}
       >
-        <DialogContent>
+        <DialogContent className="sm:max-w-[460px]">
           <DialogTitle>New KYB Application</DialogTitle>
           <DialogDescription className="mt-1">
             Tip: append <span className="font-mono">[REVIEW]</span>,{" "}

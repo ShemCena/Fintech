@@ -42,8 +42,10 @@ interface WalletDto {
   currency: string;
   minorUnitExponent: number;
   status: string;
-  availableMinor: string;
-  heldMinor: string;
+  availableMinor?: string;
+  availableBalanceMinor?: string;
+  heldMinor?: string;
+  heldBalanceMinor?: string;
   createdAtMs: number;
 }
 
@@ -334,7 +336,7 @@ export default function AccountsPage() {
                 </div>
                 <p className="mt-2 text-lg font-semibold tracking-tight text-text-primary tabular-nums">
                   {formatMinorUnits(
-                    w.availableMinor,
+                    w.availableBalanceMinor ?? w.availableMinor ?? "0",
                     w.currency,
                     w.minorUnitExponent,
                   )}
@@ -342,7 +344,7 @@ export default function AccountsPage() {
                 <p className="mt-1 text-[11px] text-text-muted tabular-nums">
                   Held:{" "}
                   {formatMinorUnits(
-                    w.heldMinor,
+                    w.heldBalanceMinor ?? w.heldMinor ?? "0",
                     w.currency,
                     w.minorUnitExponent,
                   )}
@@ -703,7 +705,7 @@ export default function AccountsPage() {
                         <span className="text-text-secondary">Available</span>
                         <strong className="text-text-primary">
                           {formatMinorUnits(
-                            w.availableMinor,
+                            w.availableBalanceMinor ?? w.availableMinor ?? "0",
                             w.currency,
                             w.minorUnitExponent,
                           )}
@@ -713,7 +715,7 @@ export default function AccountsPage() {
                         <span className="text-text-secondary">Held</span>
                         <span className="text-text-secondary">
                           {formatMinorUnits(
-                            w.heldMinor,
+                            w.heldBalanceMinor ?? w.heldMinor ?? "0",
                             w.currency,
                             w.minorUnitExponent,
                           )}
@@ -760,13 +762,13 @@ export default function AccountsPage() {
 
             {drawerTab === "holds" ? (
               <div className="space-y-2 text-xs">
-                {selectedWallets.filter((w) => BigInt(w.heldMinor) > 0n).length === 0 ? (
+                {selectedWallets.filter((w) => BigInt(w.heldBalanceMinor ?? w.heldMinor ?? "0") > 0n).length === 0 ? (
                   <p className="rounded-lg border border-dashed border-border-subtle px-3 py-5 text-center text-text-muted">
                     Zero active balance holds on this account&apos;s wallets.
                   </p>
                 ) : (
                   selectedWallets
-                    .filter((w) => BigInt(w.heldMinor) > 0n)
+                    .filter((w) => BigInt(w.heldBalanceMinor ?? w.heldMinor ?? "0") > 0n)
                     .map((w) => (
                       <div
                         key={w.id}
@@ -777,7 +779,7 @@ export default function AccountsPage() {
                           <CopyId value={w.id} label="wallet ID" className="-ml-1.5 text-[10px]" />
                         </div>
                         <span className="font-semibold text-warning-text tabular-nums">
-                          {formatMinorUnits(w.heldMinor, w.currency, w.minorUnitExponent)}
+                          {formatMinorUnits(w.heldBalanceMinor ?? w.heldMinor ?? "0", w.currency, w.minorUnitExponent)}
                         </span>
                       </div>
                     ))

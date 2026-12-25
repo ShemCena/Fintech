@@ -2,11 +2,8 @@
 
 import {
   ArrowLeftRight,
-  ArrowUpRight,
   Bell,
   Building2,
-  Check,
-  ChevronDown,
   LogOut,
   Menu,
   Moon,
@@ -73,12 +70,8 @@ export function TopBar({
   const { resolvedTheme, setTheme } = useTheme();
   const {
     user,
-    workspaces,
     activeWorkspace,
     counts,
-    crmAppUrl,
-    switchWorkspace,
-    switchingTenantId,
   } = useWorkspace();
   const [signingOut, setSigningOut] = useState(false);
 
@@ -155,20 +148,35 @@ export function TopBar({
         </nav>
       </div>
 
-      {/* Right: ⌘K Search, + New, Workspace/Role Pill, Attention Bell, Open CRM, Theme, User Menu */}
-      <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
+      {/* Center: exact AutoApply CRM wide rounded omni-search pill */}
+      <div className="hidden min-w-0 flex-1 justify-center px-2 md:flex">
         <button
           type="button"
           onClick={onOpenCommandPalette}
-          aria-label="Open command search"
-          className="aa-press inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-border-subtle bg-canvas px-2.5 text-xs text-text-muted hover:border-border-strong hover:text-text-primary md:h-8"
+          aria-label="Search accounts, transfers, ledger"
+          className="flex h-9 w-full max-w-md cursor-pointer items-center gap-2.5 rounded-full border border-border-subtle bg-muted px-3.5 text-xs text-text-muted transition-colors hover:border-border-strong hover:bg-surface-hover hover:text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
         >
-          <Search className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="hidden lg:inline">Search…</span>
-          <kbd className="hidden rounded border border-border-subtle bg-muted px-1 py-0.5 font-mono text-[10px] md:inline">
+          <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-left">
+            Search accounts, transfers, ledger…
+          </span>
+          <kbd className="shrink-0 rounded border border-border-subtle bg-surface px-1.5 py-0.5 font-sans text-[10px] font-medium text-text-muted tabular-nums">
             ⌘K
           </kbd>
         </button>
+      </div>
+
+      {/* Right: Mobile Search, + New, Attention Bell, Theme, User Menu */}
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onOpenCommandPalette}
+          aria-label="Open command palette"
+          className="md:hidden"
+        >
+          <Search className="h-4 w-4" aria-hidden="true" />
+        </Button>
 
         {/* + New Quick Menu */}
         <DropdownMenu className="hidden sm:inline-block">
@@ -194,44 +202,6 @@ export function TopBar({
               <ShieldCheck className="h-3.5 w-3.5 text-text-secondary" />
               New KYB Case
             </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        {/* Workspace / Role Pill */}
-        <DropdownMenu className="hidden xl:inline-block">
-          <DropdownMenuTrigger
-            ariaLabel="Active workspace"
-            className="aa-press inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-subtle bg-canvas px-2.5 text-xs hover:border-border-strong"
-          >
-            <span className="max-w-[130px] truncate font-medium text-text-primary">
-              {activeWorkspace.name}
-            </span>
-            <Badge variant="accent" className="text-[10px]">
-              {activeWorkspace.role}
-            </Badge>
-            <ChevronDown className="h-3 w-3 text-text-muted" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {workspaces.map((ws) => (
-              <DropdownMenuItem
-                key={ws.tenantId}
-                disabled={Boolean(switchingTenantId)}
-                onSelect={() => {
-                  void switchWorkspace(ws.tenantId);
-                }}
-              >
-                <span className="min-w-0 flex-1 truncate">{ws.name}</span>
-                {ws.tenantId === activeWorkspace.tenantId ? (
-                  <Check className="h-3.5 w-3.5 text-accent-text" />
-                ) : (
-                  <span className="text-[10px] text-text-muted">
-                    {ws.role}
-                  </span>
-                )}
-              </DropdownMenuItem>
-            ))}
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -269,18 +239,6 @@ export function TopBar({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-
-        {/* Open CRM cross-app link */}
-        <a
-          href={crmAppUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Open AutoApply CRM"
-          className="aa-press hidden h-8 items-center gap-1 rounded-lg border border-border-subtle bg-canvas px-2 text-[11px] font-medium text-text-secondary hover:border-border-strong hover:text-text-primary lg:inline-flex"
-        >
-          <span>CRM</span>
-          <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-        </a>
 
         {/* Theme Toggle */}
         <Button

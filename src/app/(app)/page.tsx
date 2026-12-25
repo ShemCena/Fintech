@@ -2,7 +2,6 @@
 
 import {
   ArrowRight,
-  ArrowUpRight,
   Loader2,
   RefreshCw,
   Sparkles,
@@ -36,7 +35,6 @@ export default function TreasuryOverviewPage() {
   const {
     tenantId,
     activeWorkspace,
-    crmAppUrl,
     refreshCounts,
     refreshKey,
     bumpRefresh,
@@ -217,9 +215,9 @@ export default function TreasuryOverviewPage() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+      {/* Header — actions locked cleanly to the right side on desktop */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
           <h1 className="text-lg font-semibold tracking-tight text-text-primary">
             Treasury Overview
           </h1>
@@ -242,7 +240,7 @@ export default function TreasuryOverviewPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
           <Button
             variant="secondary"
             size="sm"
@@ -299,12 +297,12 @@ export default function TreasuryOverviewPage() {
 
       {/* Locked-height main row: Liquidity Chart (7) + Needs Attention Triage (5) */}
       {loading && !data ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:grid-rows-[440px]">
-          <div className="min-h-0 lg:col-span-7">
-            <ChartSkeleton />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:grid-rows-[420px]">
+          <div className="min-h-0 overflow-hidden lg:col-span-7">
+            <ChartSkeleton heightClass="h-[420px]" />
           </div>
-          <div className="min-h-0 lg:col-span-5">
-            <div className="overflow-hidden rounded-xl border border-border-subtle bg-surface">
+          <div className="min-h-0 overflow-hidden lg:col-span-5">
+            <div className="h-full overflow-hidden rounded-xl border border-border-subtle bg-surface">
               <table className="w-full text-left text-xs">
                 <TableRowsSkeleton rows={6} columns={2} label="Loading triage queue" />
               </table>
@@ -312,14 +310,14 @@ export default function TreasuryOverviewPage() {
           </div>
         </div>
       ) : data ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:grid-rows-[440px]">
-          <div className="min-h-0 lg:col-span-7">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:grid-rows-[420px]">
+          <div className="h-full min-h-0 overflow-hidden lg:col-span-7">
             <LiquidityBarChart
               wallets={data.wallets}
               currencyTotals={data.kpis.liquidityByCurrency}
             />
           </div>
-          <div className="min-h-0 lg:col-span-5">
+          <div className="h-full min-h-0 overflow-hidden lg:col-span-5">
             <TriagePanel
               approvals={data.pendingApprovals}
               exceptions={data.reconciliation.openExceptions}
@@ -329,11 +327,11 @@ export default function TreasuryOverviewPage() {
         </div>
       ) : null}
 
-      {/* Bottom row: Recent Transfers & Ledger + CRM Sync Health */}
+      {/* Locked-height bottom row: Recent Transfers & Ledger + CRM Sync Health (zero sibling resize) */}
       {data ? (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-          <section className="overflow-hidden rounded-xl border border-border-subtle bg-surface xl:col-span-2">
-            <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3 xl:grid-rows-[360px]">
+          <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border-subtle bg-surface xl:col-span-2">
+            <div className="flex shrink-0 items-center justify-between border-b border-border-subtle px-4 py-3">
               <h2 className="text-xs font-semibold text-text-primary">
                 Recent Transfers & Sealed Journals
               </h2>
@@ -359,7 +357,7 @@ export default function TreasuryOverviewPage() {
                 No transfer or journal activity yet.
               </p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="min-h-0 flex-1 overflow-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-border-subtle bg-muted text-[11px] font-medium text-text-secondary">
@@ -434,7 +432,7 @@ export default function TreasuryOverviewPage() {
             )}
           </section>
 
-          <section className="flex flex-col rounded-xl border border-border-subtle bg-surface p-4">
+          <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border-subtle bg-surface p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-xs font-semibold text-text-primary">
                 CRM Sync Health
@@ -471,7 +469,7 @@ export default function TreasuryOverviewPage() {
               </div>
             </div>
 
-            <div className="mt-3 flex-1 space-y-1.5">
+            <div className="mt-3 min-h-0 flex-1 space-y-1.5 overflow-y-auto">
               <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-text-muted">
                 CRM-Linked Accounts ({data.crmSync.linkedAccounts.length})
               </p>
@@ -498,22 +496,13 @@ export default function TreasuryOverviewPage() {
               )}
             </div>
 
-            <div className="mt-3 flex items-center justify-between border-t border-border-subtle pt-3 text-xs">
+            <div className="mt-3 flex shrink-0 items-center justify-between border-t border-border-subtle pt-3 text-xs">
               <Link
-                href="/settings?tab=webhooks"
-                className="font-medium text-text-secondary hover:text-text-primary"
+                href="/settings"
+                className="font-medium text-accent-text hover:underline"
               >
-                Outbox & DLQ
+                Manage Outbox & DLQ →
               </Link>
-              <a
-                href={crmAppUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline"
-              >
-                Open CRM
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
             </div>
           </section>
         </div>
