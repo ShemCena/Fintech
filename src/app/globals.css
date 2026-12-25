@@ -1,0 +1,320 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* SPEC-UX-01 — Shared Light Matte (:root default) & Obsidian Fintech (.dark) Tokens */
+:root {
+  color-scheme: light;
+
+  --bg-canvas: #f7f8fa;
+  --bg-surface: #fcfcfd;
+  --bg-surface-hover: #f1f3f5;
+  --bg-muted: #f1f3f5;
+  --bg-elevated: #ffffff;
+
+  --border-subtle: #e3e8ee;
+  --border-strong: #cbd2dc;
+
+  --text-primary: #111318;
+  --text-secondary: #525a66;
+  --text-muted: #5e6673;
+
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #1d4ed8;
+  --accent-foreground: #ffffff;
+  --accent-text: #1d4ed8;
+  --accent-subtle: rgba(37, 99, 235, 0.08);
+
+  --focus-ring: #2563eb;
+
+  --danger-bg: rgba(220, 38, 38, 0.1);
+  --danger-solid: #dc2626;
+  --danger-solid-hover: #b91c1c;
+  --danger-text: #b91c1c;
+  --danger-foreground: #ffffff;
+
+  --success-bg: rgba(22, 163, 74, 0.1);
+  --success-text: #166534;
+
+  --warning-bg: rgba(217, 119, 6, 0.12);
+  --warning-text: #92400e;
+
+  --overlay-backdrop: rgba(17, 19, 24, 0.42);
+
+  --chart-primary: #2563eb;
+  --chart-stage-1: #3b82f6;
+  --chart-stage-2: #64748b;
+  --chart-stage-3: #94a3b8;
+  --chart-track: #e8ecf2;
+
+  /* Motion budgets (compositor-only: transform, opacity, clip-path) */
+  --ease-expo-out: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-exit: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --dur-press: 110ms;
+  --dur-menu-in: 160ms;
+  --dur-menu-out: 110ms;
+  --dur-toast-in: 240ms;
+  --dur-toast-out: 170ms;
+  --dur-dialog-in: 220ms;
+  --dur-dialog-out: 160ms;
+  --dur-sheet-in: 260ms;
+  --dur-sheet-out: 190ms;
+  --dur-banner-in: 200ms;
+  --dur-row: 160ms;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --bg-canvas: #0b0c14;
+  --bg-muted: #10121c;
+  --bg-surface: #151824;
+  --bg-surface-hover: #1b1f30;
+  --bg-elevated: #1b1f30;
+
+  --border-subtle: #1f2437;
+  --border-strong: #2d344e;
+
+  --text-primary: #f3f4f6;
+  --text-secondary: #9ca3af;
+  --text-muted: #9198a4;
+
+  --accent-primary: #4f46e5;
+  --accent-primary-hover: #4338ca;
+  --accent-foreground: #ffffff;
+  --accent-text: #818cf8;
+  --accent-subtle: rgba(79, 70, 229, 0.16);
+
+  --focus-ring: #818cf8;
+
+  --danger-bg: rgba(248, 113, 113, 0.12);
+  --danger-solid: #dc2626;
+  --danger-solid-hover: #b91c1c;
+  --danger-text: #f87171;
+  --danger-foreground: #ffffff;
+
+  --success-bg: rgba(74, 222, 128, 0.12);
+  --success-text: #4ade80;
+
+  --warning-bg: rgba(251, 191, 36, 0.12);
+  --warning-text: #fbbf24;
+
+  --overlay-backdrop: rgba(0, 0, 0, 0.68);
+
+  --chart-primary: #4f46e5;
+  --chart-stage-1: #3b82f6;
+  --chart-stage-2: #06b6d4;
+  --chart-stage-3: #64748b;
+  --chart-track: #1b1f30;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-hover: var(--bg-surface-hover);
+  --color-muted: var(--bg-muted);
+  --color-elevated: var(--bg-elevated);
+
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+
+  --color-accent-primary: var(--accent-primary);
+  --color-accent-primary-hover: var(--accent-primary-hover);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-text: var(--accent-text);
+  --color-accent-subtle: var(--accent-subtle);
+
+  --color-focus-ring: var(--focus-ring);
+
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-solid: var(--danger-solid);
+  --color-danger-solid-hover: var(--danger-solid-hover);
+  --color-danger-text: var(--danger-text);
+  --color-danger-foreground: var(--danger-foreground);
+
+  --color-success-bg: var(--success-bg);
+  --color-success-text: var(--success-text);
+
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-text: var(--warning-text);
+
+  --color-overlay-backdrop: var(--overlay-backdrop);
+
+  --color-chart-primary: var(--chart-primary);
+  --color-chart-stage-1: var(--chart-stage-1);
+  --color-chart-stage-2: var(--chart-stage-2);
+  --color-chart-stage-3: var(--chart-stage-3);
+  --color-chart-track: var(--chart-track);
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  border-color: var(--border-subtle);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Compositor-only keyframes (transform / opacity / clip-path strictly) */
+@keyframes ft-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ft-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ft-dialog-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+
+@keyframes ft-sheet-right-in {
+  from {
+    opacity: 0.9;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ft-sheet-right-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+@keyframes ft-sync-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.ft-press {
+  transition-property: transform, opacity, background-color, border-color, color;
+  transition-duration: var(--dur-press);
+  transition-timing-function: var(--ease-expo-out);
+}
+
+.ft-press:active:not(:disabled):not([data-disabled]) {
+  transform: scale(0.97);
+}
+
+/* Fixed compositor-only card hover (no animated box-shadow per UX01-G1) */
+.ft-card-interactive {
+  transition-property: transform, border-color, opacity;
+  transition-duration: var(--dur-press);
+  transition-timing-function: var(--ease-expo-out);
+}
+
+.ft-card-interactive:hover {
+  transform: translateY(-1px);
+  border-color: var(--border-strong);
+}
+
+.ft-panel-enter {
+  animation: ft-panel-enter var(--dur-dialog-in) var(--ease-expo-out) both;
+}
+
+.ft-kpi-stagger {
+  animation: ft-panel-enter var(--dur-dialog-in) var(--ease-expo-out) both;
+  animation-delay: calc(min(var(--ft-stagger-idx, 0), 6) * 35ms);
+  animation-fill-mode: backwards;
+}
+
+.ft-sync-pulse {
+  animation: ft-sync-pulse 1400ms var(--ease-exit) infinite;
+}
+
+.ft-dialog[data-state="open"] {
+  animation: ft-dialog-in var(--dur-dialog-in) var(--ease-expo-out) both;
+}
+
+.ft-dialog[data-state="closed"] {
+  animation: ft-dialog-out var(--dur-dialog-out) var(--ease-exit) forwards;
+  pointer-events: none;
+}
+
+.ft-sheet[data-side="right"][data-state="open"] {
+  animation: ft-sheet-right-in var(--dur-sheet-in) var(--ease-expo-out) both;
+}
+
+.ft-sheet[data-side="right"][data-state="closed"] {
+  animation: ft-sheet-right-out var(--dur-sheet-out) var(--ease-exit) forwards;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .ft-card-interactive:hover {
+    transform: none;
+  }
+
+  .ft-sync-pulse {
+    animation: none;
+    opacity: 1;
+  }
+}

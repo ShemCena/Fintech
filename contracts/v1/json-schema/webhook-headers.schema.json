@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "x-webhook-id": {
+      "type": "string",
+      "pattern": "^evt_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "x-signature-timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{10,13}$"
+    },
+    "x-signature-256": {
+      "type": "string",
+      "pattern": "^sha256=[0-9a-f]{64}$"
+    },
+    "idempotency-key": {
+      "type": "string",
+      "pattern": "^evt_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "x-correlation-id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    }
+  },
+  "required": [
+    "x-webhook-id",
+    "x-signature-timestamp",
+    "x-signature-256",
+    "idempotency-key",
+    "x-correlation-id"
+  ],
+  "additionalProperties": false
+}

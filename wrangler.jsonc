@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "autoapply-fintech",
+  "compatibility_date": "2026-12-25",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "autoapply-fintech-db",
+      // Replace with the UUID returned by: wrangler d1 create autoapply-fintech-db
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "src/db/migrations"
+    }
+  ],
+  "triggers": {
+    // Polls transactional outbox_events every minute (F3); upgrade to Cloudflare Queues in F4.
+    "crons": ["* * * * *"]
+  },
+  "services": [
+    {
+      // Production CRM <-> Fintech private Worker binding (zero public internet hop).
+      "binding": "CRM_SERVICE",
+      "service": "autoapply-crm"
+    }
+  ]
+}

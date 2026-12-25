@@ -1,0 +1,31 @@
+export {
+  findAccountById,
+  findAccountByCrmDeal,
+  findWalletById,
+  listWallets,
+  buildInsertAccountStatement,
+  buildUpdateAccountKycStatement,
+  buildCreateWalletWithLedgerStatements,
+  type FintechAccountRecord,
+  type FintechAccountStatus,
+  type AccountKycStatus,
+  type WalletRecord,
+  type WalletStatus,
+} from "./repository";
+
+export {
+  createAccountSchema,
+  updateAccountStatusSchema,
+  createWalletSchema,
+  updateWalletStatusSchema,
+  createAccount,
+  getAccountWithWallets,
+  listAccountsPage,
+  updateAccountStatus,
+  createWallet,
+  getWallet,
+  listWalletsDto,
+  updateWalletStatus,
+  type FintechAccountDto,
+  type WalletDto,
+} from "./service";

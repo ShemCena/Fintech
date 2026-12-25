@@ -1,0 +1,28 @@
+# Dependencies
+/node_modules
+
+# Next.js build output
+/.next/
+/out/
+/build/
+next-env.d.ts
+
+# Local SQLite / data state
+/.data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Environment files (allow template only)
+.env*
+!.env.example
+
+# Testing & coverage
+/coverage/
+/playwright-report/
+/test-results/
+
+# Misc
+*.log
+.DS_Store
+Thumbs.db
