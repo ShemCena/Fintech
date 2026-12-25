@@ -48,11 +48,17 @@ export const envSchema = z
           message: "in-memory SQLite is forbidden in production",
         });
       }
-      if (!env.BETTER_AUTH_URL.startsWith("https://")) {
+      const parsedAuthUrl = new URL(env.BETTER_AUTH_URL);
+      const isLoopback =
+        parsedAuthUrl.hostname === "localhost" ||
+        parsedAuthUrl.hostname === "127.0.0.1" ||
+        parsedAuthUrl.hostname === "[::1]";
+      if (!env.BETTER_AUTH_URL.startsWith("https://") && !(env.SANDBOX_MODE && isLoopback)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["BETTER_AUTH_URL"],
-          message: "BETTER_AUTH_URL must use https:// in production",
+          message:
+            "BETTER_AUTH_URL must use https:// in production (loopback http allowed only when SANDBOX_MODE=true)",
         });
       }
     }

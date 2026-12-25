@@ -1,212 +1,480 @@
-import { ArrowRight, BookOpen, ShieldCheck, UserCheck, Wallet } from "lucide-react";
+"use client";
+
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Loader2,
+  RefreshCw,
+  Sparkles,
+} from "lucide-react";
 import Link from "next/link";
-import { StatusBadge } from "@/components/status-badge";
-
-const KPI_CARDS = [
-  {
-    label: "Total Liquidity (USD)",
-    value: "$275,000.00",
-    sub: "Operating + Vendor Reserve",
-    tone: "success" as const,
-    delta: "Balanced",
-  },
-  {
-    label: "EUR / GBP Wallets",
-    value: "€100,000 · £75,000",
-    sub: "2 active multi-currency pools",
-    tone: "neutral" as const,
-    delta: "ISO 4217",
-  },
-  {
-    label: "Pending Approvals",
-    value: "1",
-    sub: "$15,000.00 awaiting checker",
-    tone: "warning" as const,
-    delta: "SoD Enforced",
-  },
-  {
-    label: "Ledger Integrity",
-    value: "0 Drift",
-    sub: "All seals balanced (DEBIT=CREDIT)",
-    tone: "success" as const,
-    delta: "L1/L2 Clean",
-  },
-];
-
-const RECENT_ITEMS = [
-  {
-    id: "tr_settled_vendor_topup",
-    desc: "Vendor float top-up (internal)",
-    amount: "$5,000.00",
-    currency: "USD",
-    status: "settled",
-    updated: "Seeded snapshot",
-  },
-  {
-    id: "tr_pending_supplier_q4",
-    desc: "Q4 supplier payout (external)",
-    amount: "$15,000.00",
-    currency: "USD",
-    status: "pending_approval",
-    updated: "Maker ≠ Checker required",
-  },
-];
+import { useCallback, useEffect, useState } from "react";
+import {
+  KpiStrip,
+  type KpiCardItem,
+} from "@/components/dashboard/kpi-strip";
+import { LiquidityBarChart } from "@/components/dashboard/liquidity-bar-chart";
+import { TriagePanel } from "@/components/dashboard/triage-panel";
+import { Badge, badgeVariantForStatus } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+import {
+  fetchJson,
+  formatMinorUnits,
+  formatRelativeTime,
+  useWorkspace,
+  type OverviewData,
+} from "@/lib/fintech-api";
 
 export default function TreasuryOverviewPage() {
+  const {
+    tenantId,
+    activeWorkspace,
+    crmAppUrl,
+    refreshCounts,
+    refreshKey,
+    bumpRefresh,
+  } = useWorkspace();
+  const { toast } = useToast();
+
+  const [data, setData] = useState<OverviewData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [simulating, setSimulating] = useState(false);
+
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchJson<{ data: OverviewData }>(
+        `/api/workspaces/${tenantId}/overview`,
+      );
+      setData(res.data);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not load treasury overview.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [tenantId]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadOverview();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadOverview, refreshKey]);
+
+  const handleSimulateCrmWon = async () => {
+    setSimulating(true);
+    try {
+      const dealId = crypto.randomUUID();
+      const companyId = crypto.randomUUID();
+      await fetchJson(`/api/workspaces/${tenantId}/webhooks/demo-crm-won`, {
+        method: "POST",
+        body: JSON.stringify({
+          crmCompanyId: companyId,
+          crmDealId: dealId,
+          companyName: `Demo Enterprise ${dealId.slice(0, 4).toUpperCase()}`,
+          companyDomain: `demo-${dealId.slice(0, 4)}.example`,
+          contractValueMinor: "5000000",
+          currency: activeWorkspace.defaultCurrency === "EUR" || activeWorkspace.defaultCurrency === "GBP"
+            ? activeWorkspace.defaultCurrency
+            : "USD",
+        }),
+      });
+      toast({
+        title: "CRM Closed-Won event processed",
+        description:
+          "Created draft business account, wallet, pending KYB case, and outbox event.",
+        variant: "success",
+      });
+      bumpRefresh();
+      await refreshCounts();
+    } catch (err) {
+      toast({
+        title: "Simulation failed",
+        description:
+          err instanceof Error ? err.message : "Unable to trigger demo webhook.",
+        variant: "error",
+      });
+    } finally {
+      setSimulating(false);
+    }
+  };
+
+  const primaryCcy =
+    data?.kpis.liquidityByCurrency.find(
+      (c) => c.currency === activeWorkspace.defaultCurrency,
+    ) ?? data?.kpis.liquidityByCurrency[0];
+
+  const kpiItems: KpiCardItem[] = data
+    ? [
+        {
+          id: "liquidity",
+          label: `Available Liquidity (${primaryCcy?.currency ?? activeWorkspace.defaultCurrency})`,
+          value: primaryCcy
+            ? formatMinorUnits(
+                primaryCcy.availableMinor,
+                primaryCcy.currency,
+                primaryCcy.minorUnitExponent,
+              )
+            : formatMinorUnits("0", activeWorkspace.defaultCurrency),
+          sublabel:
+            data.kpis.liquidityByCurrency.length > 1
+              ? `+${data.kpis.liquidityByCurrency.length - 1} more currencies`
+              : `${data.wallets.length} active wallets`,
+          formula:
+            "Sum of posted wallet :available ledger account balances minus active holds.",
+          pillText: primaryCcy ? "Live" : "Empty",
+          pillVariant: primaryCcy ? "success" : "neutral",
+          sparkline: data.wallets.map((w) => Number(w.availableMinor) || 0),
+          sparklineTone: "success",
+          href: "/accounts",
+        },
+        {
+          id: "in-flight",
+          label: "Active Holds / In-Flight",
+          value: String(data.kpis.inFlightCount),
+          sublabel:
+            data.kpis.inFlightByCurrency[0]
+              ? formatMinorUnits(
+                  data.kpis.inFlightByCurrency[0].totalMinor,
+                  data.kpis.inFlightByCurrency[0].currency,
+                  data.kpis.inFlightByCurrency[0].minorUnitExponent,
+                )
+              : "No active reservations",
+          formula:
+            "Transfers currently in authorized, processing, or cancellation_pending state.",
+          pillText: data.kpis.inFlightCount > 0 ? "In flight" : "Clear",
+          pillVariant: data.kpis.inFlightCount > 0 ? "accent" : "neutral",
+          sparkline: data.recentTransfers.map((t) => Number(t.amountMinor) || 0),
+          sparklineTone: "accent",
+          href: "/transfers",
+        },
+        {
+          id: "approvals",
+          label: "Pending Approvals",
+          value: String(data.kpis.pendingApprovalsCount),
+          sublabel: data.kpis.pendingApprovalsByCurrency[0]
+            ? `${formatMinorUnits(
+                data.kpis.pendingApprovalsByCurrency[0].totalMinor,
+                data.kpis.pendingApprovalsByCurrency[0].currency,
+              )} queued`
+            : "Dual-control queue clear",
+          formula:
+            "Approval requests in pending status requiring checker_user_id ≠ maker_user_id.",
+          pillText:
+            data.kpis.pendingApprovalsCount > 0 ? "SoD Required" : "Clear",
+          pillVariant:
+            data.kpis.pendingApprovalsCount > 0 ? "warning" : "success",
+          sparkline: data.pendingApprovals.map((a) => Number(a.amountMinor) || 0),
+          sparklineTone:
+            data.kpis.pendingApprovalsCount > 0 ? "warning" : "success",
+          href: "/approvals",
+        },
+        {
+          id: "integrity",
+          label: "Recon & Seal Integrity",
+          value:
+            data.kpis.openExceptionsCount === 0 && data.kpis.ledgerSealHealthy
+              ? "Healthy"
+              : `${data.kpis.openExceptionsCount} open`,
+          sublabel: `${data.kpis.unsealedJournalsCount} unsealed journals`,
+          formula:
+            "Open L1/L2/L3 reconciliation exceptions and count of journals missing zero-sum seals.",
+          pillText: data.kpis.ledgerSealHealthy ? "Sealed" : "Alert",
+          pillVariant:
+            data.kpis.ledgerSealHealthy && data.kpis.openExceptionsCount === 0
+              ? "success"
+              : "danger",
+          href: "/reconciliation",
+        },
+      ]
+    : [];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold tracking-tight text-text-primary">
             Treasury Overview
           </h1>
           <p className="mt-0.5 text-xs text-text-secondary">
-            Double-entry ledger positions, approval queue, and CRM sync health.
+            Live double-entry liquidity, maker-checker queue, reconciliation
+            integrity, and CRM sync health for{" "}
+            <strong className="font-medium text-text-primary">
+              {activeWorkspace.name}
+            </strong>
+            .
           </p>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/approvals"
-            className="ft-press inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-medium text-text-primary hover:bg-surface-hover sm:min-h-9"
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={loading}
+            onClick={() => void loadOverview()}
           >
-            <UserCheck className="h-3.5 w-3.5 text-warning-text" />
-            Review approvals
-          </Link>
-          <Link
-            href="/transfers"
-            className="ft-press inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-accent-primary px-3 text-xs font-medium text-accent-foreground hover:bg-accent-primary-hover sm:min-h-9"
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            Refresh
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={simulating}
+            onClick={() => void handleSimulateCrmWon()}
           >
-            New transfer
-            <ArrowRight className="h-3.5 w-3.5" />
+            {simulating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
+            )}
+            Simulate CRM Deal Won
+          </Button>
+          <Link
+            href="/transfers?new=1"
+            className="aa-press inline-flex h-10 items-center gap-1.5 rounded-lg bg-accent-primary px-3 text-xs font-medium text-accent-foreground hover:bg-accent-primary-hover md:h-8"
+          >
+            New Transfer
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
       </div>
 
-      {/* KPI Strip — Midday 4-card pattern, tabular-nums, staggered compositor entrance */}
-      <section
-        aria-label="Treasury KPIs"
-        className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        {KPI_CARDS.map((card, idx) => (
-          <div
-            key={card.label}
-            style={{ "--ft-stagger-idx": idx } as React.CSSProperties}
-            className="ft-kpi-stagger ft-card-interactive rounded-xl border border-border-subtle bg-surface p-4"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-text-secondary">
-                {card.label}
-              </span>
-              <StatusBadge label={card.delta} tone={card.tone} />
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-danger-text/20 bg-danger-bg px-4 py-3 text-xs text-danger-text"
+        >
+          {error}
+        </div>
+      ) : null}
+
+      {/* KPI Strip */}
+      {loading && !data ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-[108px] animate-pulse rounded-xl border border-border-subtle bg-surface"
+            />
+          ))}
+        </div>
+      ) : data ? (
+        <KpiStrip items={kpiItems} />
+      ) : null}
+
+      {/* Locked-height main row: Liquidity Chart (7) + Needs Attention Triage (5) */}
+      {data ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:grid-rows-[440px]">
+          <div className="min-h-0 lg:col-span-7">
+            <LiquidityBarChart
+              wallets={data.wallets}
+              currencyTotals={data.kpis.liquidityByCurrency}
+            />
+          </div>
+          <div className="min-h-0 lg:col-span-5">
+            <TriagePanel
+              approvals={data.pendingApprovals}
+              exceptions={data.reconciliation.openExceptions}
+              kybItems={data.kybReview.items}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {/* Bottom row: Recent Transfers & Ledger + CRM Sync Health */}
+      {data ? (
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+          <section className="overflow-hidden rounded-xl border border-border-subtle bg-surface xl:col-span-2">
+            <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
+              <h2 className="text-xs font-semibold text-text-primary">
+                Recent Transfers & Sealed Journals
+              </h2>
+              <div className="flex items-center gap-3 text-xs">
+                <Link
+                  href="/transfers"
+                  className="font-medium text-accent-text hover:underline"
+                >
+                  Transfers
+                </Link>
+                <Link
+                  href="/ledger"
+                  className="font-medium text-accent-text hover:underline"
+                >
+                  Ledger
+                </Link>
+              </div>
             </div>
-            <p className="mt-2 text-xl font-semibold tracking-tight text-text-primary tabular-nums">
-              {card.value}
-            </p>
-            <p className="mt-1 text-[11px] text-text-muted">{card.sub}</p>
-          </div>
-        ))}
-      </section>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <section className="rounded-xl border border-border-subtle bg-surface lg:col-span-2">
-          <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
-            <h2 className="text-xs font-semibold text-text-primary">
-              Recent Transfers & Holds
-            </h2>
-            <Link
-              href="/transfers"
-              className="text-xs font-medium text-accent-text hover:underline"
-            >
-              View all
-            </Link>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-border-subtle text-[11px] font-medium text-text-secondary">
-                  <th className="px-4 py-2.5">Transfer</th>
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="px-4 py-2.5 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-subtle">
-                {RECENT_ITEMS.map((item) => (
-                  <tr
-                    key={item.id}
-                    className="transition-colors hover:bg-surface-hover"
-                  >
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-text-primary">
-                        {item.desc}
-                      </p>
-                      <p className="mt-0.5 font-mono text-[10px] text-text-muted">
-                        {item.id} · {item.updated}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge label={item.status} />
-                    </td>
-                    <td className="px-4 py-3 text-right font-semibold text-text-primary tabular-nums">
-                      {item.amount}{" "}
-                      <span className="font-mono text-[10px] font-normal text-text-muted">
-                        {item.currency}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+            {data.recentTransfers.length === 0 &&
+            data.recentJournals.length === 0 ? (
+              <p className="px-4 py-8 text-center text-xs text-text-muted">
+                No transfer or journal activity yet.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-border-subtle bg-muted text-[11px] font-medium text-text-secondary">
+                      <th className="px-4 py-2">Record</th>
+                      <th className="px-4 py-2">Status / Type</th>
+                      <th className="px-4 py-2">Time</th>
+                      <th className="px-4 py-2 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border-subtle">
+                    {data.recentTransfers.slice(0, 4).map((tr) => (
+                      <tr key={tr.id} className="hover:bg-surface-hover">
+                        <td className="px-4 py-2.5">
+                          <Link
+                            href={`/transfers?highlight=${tr.id}`}
+                            className="font-medium text-text-primary hover:text-accent-text"
+                          >
+                            {tr.memo || `${tr.kind.replace(/_/g, " ")} transfer`}
+                          </Link>
+                          <p className="font-mono text-[10px] text-text-muted">
+                            {tr.id.slice(0, 13)}…
+                          </p>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <Badge variant={badgeVariantForStatus(tr.status)}>
+                            {tr.status.replace(/_/g, " ")}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-2.5 text-text-muted tabular-nums">
+                          {formatRelativeTime(tr.updatedAtMs)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-semibold text-text-primary tabular-nums">
+                          {formatMinorUnits(
+                            tr.amountMinor,
+                            tr.currency,
+                            tr.minorUnitExponent,
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                    {data.recentJournals.slice(0, 3).map((j) => (
+                      <tr key={j.id} className="hover:bg-surface-hover">
+                        <td className="px-4 py-2.5">
+                          <Link
+                            href={`/ledger?journal=${j.id}`}
+                            className="font-medium text-text-primary hover:text-accent-text"
+                          >
+                            {j.description}
+                          </Link>
+                          <p className="font-mono text-[10px] text-text-muted">
+                            {j.id}
+                          </p>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <Badge variant="neutral" className="font-mono">
+                            {j.journalType}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-2.5 text-text-muted tabular-nums">
+                          {formatRelativeTime(j.postedAtMs)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-medium text-text-primary tabular-nums">
+                          {j.totalDebitMinor
+                            ? formatMinorUnits(
+                                j.totalDebitMinor,
+                                j.currency,
+                                j.minorUnitExponent,
+                              )
+                            : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
 
-        <section className="space-y-3 rounded-xl border border-border-subtle bg-surface p-4">
-          <h2 className="text-xs font-semibold text-text-primary">
-            Operations Shortcuts
-          </h2>
-          {[
-            {
-              href: "/accounts",
-              title: "Accounts & Wallets",
-              desc: "Multi-currency :available / :held pairs",
-              icon: Wallet,
-            },
-            {
-              href: "/ledger",
-              title: "Double-Entry Ledger",
-              desc: "Immutable journals & reversals",
-              icon: BookOpen,
-            },
-            {
-              href: "/onboarding",
-              title: "KYB Onboarding",
-              desc: "Mock provider verification queue",
-              icon: ShieldCheck,
-            },
-          ].map((link) => {
-            const Icon = link.icon;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="ft-card-interactive flex items-center gap-3 rounded-lg border border-border-subtle bg-canvas p-3"
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-subtle text-accent-text">
-                  <Icon className="h-4 w-4" />
+          <section className="flex flex-col rounded-xl border border-border-subtle bg-surface p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold text-text-primary">
+                CRM Sync Health
+              </h2>
+              <Badge variant={badgeVariantForStatus(data.crmSync.health.state)}>
+                {data.crmSync.health.state}
+              </Badge>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-lg border border-border-subtle bg-canvas p-2.5">
+                <span className="block text-[10px] uppercase tracking-[0.06em] text-text-muted">
+                  Pending Outbox
                 </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-medium text-text-primary">
-                    {link.title}
-                  </p>
-                  <p className="truncate text-[11px] text-text-muted">
-                    {link.desc}
-                  </p>
-                </div>
-                <ArrowRight className="h-3.5 w-3.5 text-text-muted" />
+                <span className="mt-1 block text-base font-semibold text-text-primary tabular-nums">
+                  {data.crmSync.health.pendingCount}
+                </span>
+              </div>
+              <div className="rounded-lg border border-border-subtle bg-canvas p-2.5">
+                <span className="block text-[10px] uppercase tracking-[0.06em] text-text-muted">
+                  DLQ Failed
+                </span>
+                <span className="mt-1 block text-base font-semibold text-text-primary tabular-nums">
+                  {data.crmSync.health.dlqCount}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-3 flex-1 space-y-1.5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-text-muted">
+                CRM-Linked Accounts ({data.crmSync.linkedAccounts.length})
+              </p>
+              {data.crmSync.linkedAccounts.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-border-subtle px-3 py-4 text-center text-[11px] text-text-muted">
+                  No CRM-linked accounts yet. Click{" "}
+                  <strong>Simulate CRM Deal Won</strong> above to demo live sync.
+                </p>
+              ) : (
+                data.crmSync.linkedAccounts.slice(0, 4).map((acct) => (
+                  <Link
+                    key={acct.id}
+                    href={`/accounts?highlight=${acct.id}`}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-canvas px-2.5 py-2 text-xs hover:bg-surface-hover"
+                  >
+                    <span className="min-w-0 truncate font-medium text-text-primary">
+                      {acct.displayName}
+                    </span>
+                    <Badge variant={badgeVariantForStatus(acct.kycStatus)}>
+                      {acct.kycStatus.replace(/_/g, " ")}
+                    </Badge>
+                  </Link>
+                ))
+              )}
+            </div>
+
+            <div className="mt-3 flex items-center justify-between border-t border-border-subtle pt-3 text-xs">
+              <Link
+                href="/settings?tab=webhooks"
+                className="font-medium text-text-secondary hover:text-text-primary"
+              >
+                Outbox & DLQ
               </Link>
-            );
-          })}
-        </section>
-      </div>
+              <a
+                href={crmAppUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline"
+              >
+                Open CRM
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -361,9 +361,10 @@ describe("SPEC-SEC-02 — Crypto, SecretBox AAD, HMAC, Egress SSRF & Redaction",
       SecretDecryptError,
     );
 
-    // Flip 1 character near end of tag
-    const lastChar = sealed.slice(-1) === "A" ? "B" : "A";
-    const tampered = sealed.slice(0, -1) + lastChar;
+    // Flip 1 character inside ciphertext/tag body (avoid unused trailing base64url padding bits)
+    const idx = Math.floor(sealed.length / 2);
+    const flipped = sealed[idx] === "A" ? "B" : "A";
+    const tampered = sealed.slice(0, idx) + flipped + sealed.slice(idx + 1);
     await expect(openSecret(tampered, ctxA, provider)).rejects.toThrow(
       SecretDecryptError,
     );

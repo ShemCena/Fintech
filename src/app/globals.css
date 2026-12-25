@@ -2,7 +2,7 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* SPEC-UX-01 — Shared Light Matte (:root default) & Obsidian Fintech (.dark) Tokens */
+/* 1:1 Unified Design Tokens — AutoApply CRM & AutoApply Fintech (D-008, D-011, FD-006) */
 :root {
   color-scheme: light;
 
@@ -47,7 +47,6 @@
   --chart-stage-3: #94a3b8;
   --chart-track: #e8ecf2;
 
-  /* Motion budgets (compositor-only: transform, opacity, clip-path) */
   --ease-expo-out: cubic-bezier(0.19, 1, 0.22, 1);
   --ease-exit: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -177,124 +176,168 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Compositor-only keyframes (transform / opacity / clip-path strictly) */
-@keyframes ft-panel-enter {
+@keyframes aa-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes aa-dialog-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translate(-50%, -48%) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate(-50%, -50%) scale(1);
   }
 }
 
-@keyframes ft-dialog-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+@keyframes aa-sheet-right-in {
+  from { opacity: 0.92; transform: translateX(100%); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
-@keyframes ft-dialog-out {
-  from {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(4px) scale(0.97);
-  }
+@keyframes aa-sheet-left-in {
+  from { opacity: 0.92; transform: translateX(-100%); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
-@keyframes ft-sheet-right-in {
-  from {
-    opacity: 0.9;
-    transform: translateX(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
+@keyframes aa-popover-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-@keyframes ft-sheet-right-out {
-  from {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateX(100%);
-  }
+@keyframes aa-toast-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-@keyframes ft-sync-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
-  }
+@keyframes aa-toast-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(6px) scale(0.96); }
 }
 
-.ft-press {
+@keyframes aa-toast-icon-success {
+  0% { opacity: 0; transform: scale(0.6); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes aa-toast-icon-error {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  50% { transform: translateX(2px); }
+  75% { transform: translateX(-1px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes aa-toast-progress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@keyframes aa-panel-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.aa-overlay {
+  animation: aa-overlay-in var(--dur-menu-in) var(--ease-expo-out) both;
+}
+
+.aa-dialog {
+  animation: aa-dialog-in var(--dur-dialog-in) var(--ease-expo-out) both;
+}
+
+.aa-sheet[data-side="right"] {
+  animation: aa-sheet-right-in var(--dur-sheet-in) var(--ease-expo-out) both;
+}
+
+.aa-sheet[data-side="left"] {
+  animation: aa-sheet-left-in var(--dur-sheet-in) var(--ease-expo-out) both;
+}
+
+.aa-popover {
+  transform-origin: top right;
+  animation: aa-popover-in var(--dur-menu-in) var(--ease-expo-out) both;
+}
+
+.aa-toast[data-state="open"] {
+  animation: aa-toast-in var(--dur-toast-in) var(--ease-expo-out) both;
+}
+
+.aa-toast[data-state="closing"] {
+  animation: aa-toast-out var(--dur-toast-out) var(--ease-exit) forwards;
+  pointer-events: none;
+}
+
+.aa-toast-icon-success {
+  animation: aa-toast-icon-success 260ms var(--ease-spring) both;
+}
+
+.aa-toast-icon-error {
+  animation: aa-toast-icon-error 280ms var(--ease-exit) both;
+}
+
+.aa-toast-progress {
+  transform-origin: left center;
+  animation: aa-toast-progress var(--aa-toast-duration, 5000ms) linear forwards;
+}
+
+.aa-toast[data-state="closing"] .aa-toast-progress {
+  animation-play-state: paused;
+}
+
+.aa-press,
+.aa-chip,
+.aa-tab {
   transition-property: transform, opacity, background-color, border-color, color;
   transition-duration: var(--dur-press);
   transition-timing-function: var(--ease-expo-out);
 }
 
-.ft-press:active:not(:disabled):not([data-disabled]) {
+.aa-press:active:not(:disabled):not([data-disabled]) {
   transform: scale(0.97);
 }
 
-/* Fixed compositor-only card hover (no animated box-shadow per UX01-G1) */
-.ft-card-interactive {
+.aa-press-icon:active:not(:disabled):not([data-disabled]) {
+  transform: scale(0.92);
+}
+
+.aa-chip:active:not(:disabled):not([data-disabled]) {
+  transform: scale(0.96);
+}
+
+.aa-tab:active:not(:disabled):not([data-disabled]) {
+  transform: scale(0.98);
+}
+
+.aa-panel-enter {
+  animation: aa-panel-enter var(--dur-dialog-in) var(--ease-expo-out) both;
+}
+
+.aa-kpi-stagger {
+  animation: aa-panel-enter var(--dur-dialog-in) var(--ease-expo-out) both;
+  animation-delay: calc(min(var(--aa-stagger-idx, 0), 6) * 35ms);
+  animation-fill-mode: backwards;
+}
+
+/* Strictly compositor-only (no box-shadow transition per UX01-G1 / UX02-G6) */
+.aa-card-interactive {
   transition-property: transform, border-color, opacity;
   transition-duration: var(--dur-press);
   transition-timing-function: var(--ease-expo-out);
 }
 
-.ft-card-interactive:hover {
+.aa-card-interactive:hover {
   transform: translateY(-1px);
   border-color: var(--border-strong);
 }
 
-.ft-panel-enter {
-  animation: ft-panel-enter var(--dur-dialog-in) var(--ease-expo-out) both;
-}
-
-.ft-kpi-stagger {
-  animation: ft-panel-enter var(--dur-dialog-in) var(--ease-expo-out) both;
-  animation-delay: calc(min(var(--ft-stagger-idx, 0), 6) * 35ms);
-  animation-fill-mode: backwards;
-}
-
-.ft-sync-pulse {
-  animation: ft-sync-pulse 1400ms var(--ease-exit) infinite;
-}
-
-.ft-dialog[data-state="open"] {
-  animation: ft-dialog-in var(--dur-dialog-in) var(--ease-expo-out) both;
-}
-
-.ft-dialog[data-state="closed"] {
-  animation: ft-dialog-out var(--dur-dialog-out) var(--ease-exit) forwards;
-  pointer-events: none;
-}
-
-.ft-sheet[data-side="right"][data-state="open"] {
-  animation: ft-sheet-right-in var(--dur-sheet-in) var(--ease-expo-out) both;
-}
-
-.ft-sheet[data-side="right"][data-state="closed"] {
-  animation: ft-sheet-right-out var(--dur-sheet-out) var(--ease-exit) forwards;
-  pointer-events: none;
+.aa-bar-fill {
+  transform-origin: left center;
+  transition-property: transform, opacity;
+  transition-duration: 300ms;
+  transition-timing-function: var(--ease-expo-out);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -309,12 +352,11 @@ body {
     scroll-behavior: auto !important;
   }
 
-  .ft-card-interactive:hover {
+  .aa-card-interactive:hover {
     transform: none;
   }
 
-  .ft-sync-pulse {
-    animation: none;
-    opacity: 1;
+  .aa-toast-progress {
+    opacity: 0;
   }
 }
