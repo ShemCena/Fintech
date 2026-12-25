@@ -278,10 +278,13 @@ export interface OverviewData {
   };
   crmSync: {
     health: {
-      state: string;
+      syncState: string;
+      state?: string;
       pendingCount: number;
+      retryScheduledCount?: number;
       dlqCount: number;
-      lastDeliveredAtMs: number | null;
+      oldestPendingAgeMs?: number | null;
+      lastDeliveredAtMs?: number | null;
     };
     linkedAccounts: Array<{
       id: string;

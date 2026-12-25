@@ -404,8 +404,16 @@ export default function TreasuryOverviewPage() {
               <h2 className="text-xs font-semibold text-text-primary">
                 CRM Sync Health
               </h2>
-              <Badge variant={badgeVariantForStatus(data.crmSync.health.state)}>
-                {data.crmSync.health.state}
+              <Badge
+                variant={badgeVariantForStatus(
+                  data.crmSync.health.syncState ??
+                    data.crmSync.health.state ??
+                    "disconnected",
+                )}
+              >
+                {data.crmSync.health.syncState ??
+                  data.crmSync.health.state ??
+                  "disconnected"}
               </Badge>
             </div>
 

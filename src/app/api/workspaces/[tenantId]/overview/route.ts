@@ -390,7 +390,10 @@ export async function loadTenantOverview(
       })),
     },
     crmSync: {
-      health: syncHealth,
+      health: {
+        ...syncHealth,
+        state: syncHealth.syncState,
+      },
       linkedAccounts: crmAccounts.map((a) => ({
         id: a.id,
         displayName: a.display_name,

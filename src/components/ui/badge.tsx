@@ -16,8 +16,10 @@ const badgeVariants: Record<BadgeVariant, string> = {
   danger: "border-transparent bg-danger-bg text-danger-text",
 };
 
-export function badgeVariantForStatus(status: string): BadgeVariant {
-  const s = status.toLowerCase();
+export function badgeVariantForStatus(
+  status: string | null | undefined,
+): BadgeVariant {
+  const s = (status ?? "").trim().toLowerCase();
   if (
     s === "settled" ||
     s === "approved" ||
