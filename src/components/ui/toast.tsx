@@ -185,9 +185,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const dismiss = useCallback(
     (id: string) => {
+      const timer = timersRef.current.get(id);
+      if (timer) {
+        clearTimeout(timer);
+        timersRef.current.delete(id);
+      }
       setToasts((prev) =>
         prev.map((item) =>
-          item.id === id ? { ...item, state: "closing" } : item,
+          item.id === id && item.state !== "closing"
+            ? { ...item, state: "closing" as const }
+            : item,
         ),
       );
       if (!exitTimersRef.current.has(id)) {
@@ -241,7 +248,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
+        aria-relevant="additions text"
         aria-label="Notifications"
+        data-testid="toast-region"
         className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2"
       >
         {toasts.map((item) => (

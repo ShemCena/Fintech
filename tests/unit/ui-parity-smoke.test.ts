@@ -58,11 +58,13 @@ describe("CRM <-> Fintech UI parity & safety smoke", () => {
     expect(fintechCss).toContain("--font-sans: var(--font-inter)");
     expect(fintechCss).toContain(".tabular-nums");
     expect(fintechLayout).toContain("inter.variable");
+    expect(fintechCss).toMatch(/@layer\s+base\s*\{\s*\*\s*\{\s*border-color:/);
 
     const crmCssPath = path.resolve(process.cwd(), "../AutoApply/src/app/globals.css");
     if (existsSync(crmCssPath)) {
       const crmCss = readFileSync(crmCssPath, "utf8");
       expect(crmCss).toContain("--font-sans: var(--font-inter)");
+      expect(crmCss).toMatch(/@layer\s+base\s*\{\s*\*\s*\{\s*border-color:/);
 
       for (const token of SHARED_TOKENS) {
         const ftLight = extractCssVar(fintechCss, ":root", token);
@@ -100,5 +102,36 @@ describe("CRM <-> Fintech UI parity & safety smoke", () => {
 
     expect(transitionAllHits, "Files containing transition-all").toEqual([]);
     expect(rawScriptHits, "Files containing raw <script> or beforeInteractive").toEqual([]);
+  });
+
+  it("includes CRM modal, sheet, popover, banner, and row animation parity", () => {
+    const fintechCss = readFileSync("src/app/globals.css", "utf8");
+    const dialogSrc = readFileSync("src/components/ui/dialog.tsx", "utf8");
+    const sheetSrc = readFileSync("src/components/ui/sheet.tsx", "utf8");
+    const dropdownSrc = readFileSync("src/components/ui/dropdown-menu.tsx", "utf8");
+
+    const requiredKeyframes = [
+      "aa-overlay-in",
+      "aa-overlay-out",
+      "aa-dialog-in",
+      "aa-dialog-out",
+      "aa-sheet-right-in",
+      "aa-sheet-right-out",
+      "aa-sheet-left-in",
+      "aa-sheet-left-out",
+      "aa-popover-in",
+      "aa-popover-out",
+      "aa-banner-enter",
+      "aa-row-enter",
+    ];
+    for (const kf of requiredKeyframes) {
+      expect(fintechCss, `Missing keyframe ${kf}`).toContain(`@keyframes ${kf}`);
+    }
+
+    expect(dialogSrc).toContain("data-state={dataState}");
+    expect(dialogSrc).toContain("-translate-x-1/2 -translate-y-1/2");
+    expect(sheetSrc).toContain("data-state={dataState}");
+    expect(dropdownSrc).toContain("data-state={dataState}");
+    expect(dropdownSrc).toContain("data-side={side}");
   });
 });

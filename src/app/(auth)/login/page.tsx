@@ -1,51 +1,23 @@
 "use client";
 
-import {
-  AlertCircle,
-  BookOpen,
-  Eye,
-  EyeOff,
-  History,
-  Lock,
-  ShieldCheck,
-} from "lucide-react";
+import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
 
-const TREASURY_STANDARDS = [
-  {
-    icon: BookOpen,
-    title: "Immutable Double-Entry Ledger",
-    description:
-      "Every transfer, hold, and compensating reversal is sealed with DEBIT = CREDIT zero-sum invariants.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Maker-Checker & Role Security",
-    description:
-      "Enforced workspace isolation with separation of duties, static transfer limits, and step-up approval controls.",
-  },
-  {
-    icon: History,
-    title: "3-Level Recon & CRM Sync Trail",
-    description:
-      "Signed HMAC webhooks, idempotency-preserving retries, and full audit traceability across CRM and Fintech.",
-  },
-] as const;
-
-// Executive split-panel login matching AutoApply CRM 1:1 (zero theme toggle on login).
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showForgotHelp, setShowForgotHelp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  const isReady = email.trim().length > 0 && password.length > 0;
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pending) {
+    if (pending || !isReady) {
       return;
     }
 
@@ -76,81 +48,22 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-screen w-full items-center justify-center bg-canvas px-4 py-8 sm:px-6 lg:px-8">
-      <div className="grid w-full max-w-5xl grid-cols-1 items-center gap-8 lg:grid-cols-[1.08fr_0.92fr] lg:gap-12">
-        <aside className="hidden lg:flex lg:flex-col lg:justify-between lg:gap-8 lg:pr-2">
-          <div className="space-y-5">
-            <div className="inline-flex items-center gap-2 rounded-full border border-border-subtle bg-surface px-3 py-1 text-xs font-medium text-text-secondary">
-              <span
-                className="h-1.5 w-1.5 rounded-full bg-accent-primary"
-                aria-hidden="true"
-              />
-              Treasury &amp; Ledger Workspace
-            </div>
+    <main className="aa-light-form relative flex min-h-screen w-full flex-col items-center justify-center bg-[#f6f7f9] px-4 py-10 text-[#111318] [color-scheme:light] [background-image:radial-gradient(rgba(17,19,24,0.06)_1px,transparent_1px)] [background-size:24px_24px]">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(37,99,235,0.06),transparent_70%)]"
+      />
 
-            <div className="space-y-3">
-              <h2 className="text-3xl font-semibold tracking-tight text-text-primary leading-tight">
-                Double-entry treasury control and settlement clarity in one
-                workspace.
-              </h2>
-              <p className="max-w-md text-sm leading-relaxed text-text-secondary">
-                Manage multi-currency wallets, maker-checker payout approvals,
-                KYB onboarding, and live CRM sync inside an invitation-only
-                financial operations sandbox.
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-4 rounded-2xl border border-border-subtle bg-surface p-5">
-            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-              <span className="text-xs font-semibold tracking-wide text-text-primary uppercase">
-                Treasury Standards
-              </span>
-              <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-text-secondary">
-                Multi-Tenant
-              </span>
-            </div>
-
-            <ul className="space-y-3.5">
-              {TREASURY_STANDARDS.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <li key={item.title} className="flex items-start gap-3">
-                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-elevated text-accent-text">
-                      <Icon className="h-4 w-4" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-text-primary">
-                        {item.title}
-                      </p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-text-secondary">
-                        {item.description}
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-
-          <div className="flex items-center gap-2 text-xs text-text-muted">
-            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Private workspace · Invitation-only access</span>
-          </div>
-        </aside>
-
-        <section
-          aria-labelledby="login-heading"
-          className="aa-panel-enter mx-auto w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-6 shadow-sm sm:p-8"
-        >
-          <div className="mb-6 flex items-start gap-3.5">
+      <div className="aa-panel-enter relative z-10 flex w-full max-w-[400px] flex-col items-center">
+        <div className="w-full rounded-2xl border border-[#e4e7ec] bg-white px-7 py-8 shadow-[0_12px_32px_-12px_rgba(16,24,40,0.1),0_1px_2px_rgba(16,24,40,0.04)] sm:px-8 sm:py-9">
+          <div className="mb-7 flex flex-col items-center text-center">
             <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-primary text-accent-foreground"
+              className="mb-4 flex h-10 w-10 items-center justify-center rounded-[11px] bg-[#111318] text-white shadow-[0_4px_12px_rgba(17,19,24,0.18)]"
               aria-hidden="true"
             >
               <svg
-                width="18"
-                height="18"
+                width="17"
+                height="17"
                 viewBox="0 0 16 16"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
@@ -161,24 +74,19 @@ export default function LoginPage() {
                 />
               </svg>
             </div>
-            <div className="min-w-0">
-              <h1
-                id="login-heading"
-                className="text-xl font-semibold tracking-tight text-text-primary"
-              >
-                AutoApply Fintech
-              </h1>
-              <p className="mt-0.5 text-sm text-text-secondary">
-                Sign in to your treasury workspace
-              </p>
-            </div>
+            <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-[#111318]">
+              Sign in to AutoApply
+            </h1>
+            <p className="mt-1 text-[13.5px] text-[#5c6470]">
+              Enter your credentials to open your treasury workspace.
+            </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {error ? (
               <div
                 role="alert"
-                className="aa-banner-enter flex items-start gap-2 rounded-lg border border-border-subtle bg-danger-bg px-3 py-2.5 text-xs font-medium text-danger-text"
+                className="aa-banner-enter flex items-start gap-2 rounded-lg border border-[#fecaca] border-l-2 border-l-[#dc2626] bg-[#fef2f2] px-3 py-2.5 text-[12.5px] font-medium text-[#b91c1c]"
               >
                 <AlertCircle
                   className="mt-0.5 h-4 w-4 shrink-0"
@@ -191,7 +99,7 @@ export default function LoginPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="login-email"
-                className="block text-xs font-medium text-text-primary"
+                className="block text-[12.5px] font-medium text-[#272c35]"
               >
                 Work email
               </label>
@@ -204,17 +112,26 @@ export default function LoginPage() {
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="owner@acme.test"
-                className="block h-10 w-full rounded-lg border border-border-subtle bg-canvas px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors focus:border-accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:h-9"
+                className="block h-11 w-full rounded-[10px] border border-[#d5dbe3] bg-white px-3.5 text-[14px] text-[#111318] shadow-[0_1px_2px_rgba(16,24,40,0.03)] placeholder:text-[#8c95a3] transition-[border-color,box-shadow] duration-150 hover:border-[#b6bfcc] focus:border-[#2563eb] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#2563eb]/14"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor="login-password"
-                className="block text-xs font-medium text-text-primary"
-              >
-                Password
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="login-password"
+                  className="block text-[12.5px] font-medium text-[#272c35]"
+                >
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowForgotHelp((prev) => !prev)}
+                  className="cursor-pointer rounded-sm text-[12px] font-medium text-[#4b5563] transition-colors hover:text-[#111318] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]/40"
+                >
+                  Forgot password?
+                </button>
+              </div>
               <div className="relative">
                 <input
                   id="login-password"
@@ -225,14 +142,14 @@ export default function LoginPage() {
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder="Enter your password"
-                  className="block h-10 w-full rounded-lg border border-border-subtle bg-canvas pr-11 pl-3 text-sm text-text-primary placeholder:text-text-muted transition-colors focus:border-accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:h-9 md:pr-10"
+                  className="block h-11 w-full rounded-[10px] border border-[#d5dbe3] bg-white pr-11 pl-3.5 text-[14px] text-[#111318] shadow-[0_1px_2px_rgba(16,24,40,0.03)] placeholder:text-[#8c95a3] transition-[border-color,box-shadow] duration-150 hover:border-[#b6bfcc] focus:border-[#2563eb] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#2563eb]/14"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   aria-pressed={showPassword}
-                  className="aa-press absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center rounded-r-lg text-text-muted transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:w-9"
+                  className="aa-press-icon absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center rounded-r-[10px] text-[#7a8391] transition-colors hover:text-[#111318] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563eb]/40"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -241,23 +158,43 @@ export default function LoginPage() {
                   )}
                 </button>
               </div>
+              {showForgotHelp ? (
+                <p
+                  role="status"
+                  className="rounded-lg border border-[#e4e7ec] bg-[#f8f9fb] px-3 py-2 text-[12px] leading-relaxed text-[#525a66]"
+                >
+                  Contact your workspace administrator to reset your password or
+                  issue a new invite link.
+                </p>
+              ) : null}
             </div>
 
-            <Button
+            <button
               type="submit"
-              variant="primary"
-              className="w-full"
-              disabled={pending || !email.trim() || !password}
+              disabled={pending || !isReady}
+              className="group aa-press mt-2 flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[#111318] px-4 text-[14px] font-medium text-white shadow-[0_1px_2px_rgba(16,24,40,0.14)] transition-[background-color,color,transform] duration-150 hover:bg-[#1f2430] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111318]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-[#eceff3] disabled:text-[#8b94a3] disabled:shadow-none"
             >
-              {pending ? "Signing in..." : "Sign in"}
-            </Button>
+              {pending ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Signing in...</span>
+                </>
+              ) : (
+                <>
+                  <span>Continue</span>
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </>
+              )}
+            </button>
           </form>
+        </div>
 
-          <p className="mt-6 border-t border-border-subtle pt-4 text-center text-xs leading-relaxed text-text-muted">
-            Access is by workspace invitation only. Contact your workspace
-            administrator if you need an invite.
-          </p>
-        </section>
+        <p className="mt-5 text-center text-[12px] text-[#6b7280]">
+          Invitation-only workspace · © 2026 AutoApply
+        </p>
       </div>
     </main>
   );

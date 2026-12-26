@@ -265,7 +265,7 @@ export function CommandPalette({
             placeholder="Search accounts, transfers, journals, or jump…"
             className="h-11 w-full bg-transparent text-sm text-text-primary placeholder:text-text-muted focus:outline-none"
           />
-          <kbd className="rounded border border-border-subtle bg-muted px-1.5 py-0.5 font-mono text-[10px] text-text-muted">
+          <kbd className="rounded border border-border-subtle bg-muted px-1.5 py-0.5 font-sans text-[10px] font-medium text-text-muted tabular-nums">
             Esc
           </kbd>
         </div>
@@ -291,7 +291,7 @@ export function CommandPalette({
                     onMouseEnter={() => setActiveIdx(idx)}
                     onClick={() => selectItem(item)}
                     className={cn(
-                      "flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs font-medium md:min-h-0",
+                      "aa-press flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs font-medium transition-colors md:min-h-0",
                       idx === clampedIdx
                         ? "bg-muted text-text-primary"
                         : "text-text-secondary hover:bg-muted",
@@ -300,7 +300,7 @@ export function CommandPalette({
                     <Icon className="h-4 w-4 shrink-0 text-accent-text" />
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
                     {item.subtitle ? (
-                      <span className="shrink-0 font-mono text-[10px] text-text-muted">
+                      <span className="shrink-0 text-[10px] text-text-muted tabular-nums">
                         {item.subtitle}
                       </span>
                     ) : null}

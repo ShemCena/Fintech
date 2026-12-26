@@ -359,7 +359,7 @@ export default function AccountsPage() {
                   <span className="truncate text-xs font-medium text-text-secondary">
                     {parent?.displayName ?? "Wallet"}
                   </span>
-                  <Badge variant="neutral" className="font-mono text-[10px]">
+                  <Badge variant="neutral" className="text-[10px]">
                     {w.currency}
                   </Badge>
                 </div>
@@ -454,7 +454,7 @@ export default function AccountsPage() {
                               <Badge
                                 key={w.id}
                                 variant="neutral"
-                                className="font-mono text-[10px]"
+                                className="text-[10px]"
                               >
                                 {w.currency}
                               </Badge>

@@ -213,7 +213,7 @@ export default function TreasuryOverviewPage() {
     : [];
 
   return (
-    <div className="max-w-[1600px] space-y-5">
+    <div className="aa-panel-enter max-w-[1600px] space-y-5">
       {/* Header — actions locked cleanly to the right side on desktop */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
@@ -285,7 +285,7 @@ export default function TreasuryOverviewPage() {
       {error ? (
         <div
           role="alert"
-          className="rounded-lg border border-danger-text/20 bg-danger-bg px-4 py-3 text-xs text-danger-text"
+          className="aa-banner-enter rounded-lg border border-danger-text/20 bg-danger-bg px-4 py-3 text-xs text-danger-text"
         >
           {error}
         </div>

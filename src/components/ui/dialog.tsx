@@ -8,6 +8,7 @@ import {
   useId,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -62,11 +63,22 @@ export function DialogContent({
   const ctx = useContext(DialogContext);
   const contentRef = useRef<HTMLDivElement>(null);
   const open = Boolean(ctx?.open);
+  const [mounted, setMounted] = useState(open);
   const onOpenChangeRef = useRef(ctx?.onOpenChange);
+
+  if (open && !mounted) {
+    setMounted(true);
+  }
 
   useEffect(() => {
     onOpenChangeRef.current = ctx?.onOpenChange;
   }, [ctx?.onOpenChange]);
+
+  useEffect(() => {
+    if (open || !mounted) return;
+    const timer = window.setTimeout(() => setMounted(false), 200);
+    return () => window.clearTimeout(timer);
+  }, [open, mounted]);
 
   useEffect(() => {
     if (!open) return;
@@ -109,13 +121,16 @@ export function DialogContent({
     };
   }, [open]);
 
-  if (!ctx?.open || typeof document === "undefined") {
+  if (!mounted || !ctx || typeof document === "undefined") {
     return null;
   }
+
+  const dataState = open ? "open" : "closed";
 
   return createPortal(
     <>
       <div
+        data-state={dataState}
         className="aa-overlay fixed inset-0 z-50 bg-overlay-backdrop"
         aria-hidden="true"
         onClick={() => ctx.onOpenChange(false)}
@@ -127,10 +142,16 @@ export function DialogContent({
         aria-modal="true"
         aria-labelledby={ctx.titleId}
         aria-describedby={ctx.descId}
+        data-state={dataState}
         data-testid={testId}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget && !open) {
+            setMounted(false);
+          }
+        }}
         className={cn(
-          "aa-dialog fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto",
-          "rounded-xl border border-border-subtle bg-elevated p-5 text-text-primary shadow-xl focus:outline-none",
+          "aa-dialog fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto",
+          "rounded-xl border border-border-subtle bg-elevated p-5 text-text-primary shadow-lg focus:outline-none",
           className,
         )}
       >

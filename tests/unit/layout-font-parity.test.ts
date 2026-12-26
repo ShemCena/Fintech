@@ -11,10 +11,11 @@ describe("CRM-unified layout font & executive login parity", () => {
     expect(layout).not.toMatch(/<body[^>]*inter\.variable/);
   });
 
-  it("uses the executive split-panel login without a theme toggle", () => {
+  it("uses the CRM-unified centered light-form login without a theme toggle", () => {
     const login = readFileSync("src/app/(auth)/login/page.tsx", "utf8");
-    expect(login).toContain("lg:grid-cols-[1.08fr_0.92fr]");
-    expect(login).toContain("Treasury Standards");
+    expect(login).toContain("aa-light-form");
+    expect(login).toContain("aa-panel-enter");
+    expect(login).toContain("Sign in to AutoApply");
     expect(login).not.toMatch(/useTheme|toggleTheme|setTheme/i);
   });
 });

@@ -120,16 +120,31 @@ export function DropdownMenuContent({
 }) {
   const ctx = useContext(DropdownContext);
   const menuRef = useRef<HTMLDivElement>(null);
+  const open = Boolean(ctx?.open);
+  const [mounted, setMounted] = useState(open);
+
+  if (open && !mounted) {
+    setMounted(true);
+  }
 
   useEffect(() => {
-    if (!ctx?.open) return;
+    if (open || !mounted) return;
+    const timer = window.setTimeout(() => setMounted(false), 150);
+    return () => window.clearTimeout(timer);
+  }, [open, mounted]);
+
+  useEffect(() => {
+    if (!open) return;
     const first = menuRef.current?.querySelector<HTMLButtonElement>(
       '[role="menuitem"]:not([disabled])',
     );
     first?.focus();
-  }, [ctx?.open]);
+  }, [open]);
 
-  if (!ctx?.open) return null;
+  if (!mounted) return null;
+
+  const dataState = open ? "open" : "closed";
+  const transformOrigin = `${side === "top" ? "bottom" : "top"} ${align === "end" ? "right" : "left"}`;
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const items = Array.from(
@@ -158,9 +173,17 @@ export function DropdownMenuContent({
     <div
       ref={menuRef}
       role="menu"
+      data-side={side}
+      data-state={dataState}
+      style={{ transformOrigin }}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget && !open) {
+          setMounted(false);
+        }
+      }}
       onKeyDown={handleKeyDown}
       className={cn(
-        "aa-popover absolute z-50 min-w-52 overflow-hidden rounded-lg border border-border-subtle bg-elevated p-1 text-text-primary shadow-lg",
+        "aa-popover absolute z-50 min-w-52 overflow-hidden rounded-lg border border-border-subtle bg-elevated p-1 text-text-primary shadow-md",
         side === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5",
         align === "end" ? "right-0" : "left-0",
         className,

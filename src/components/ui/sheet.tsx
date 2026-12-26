@@ -8,6 +8,7 @@ import {
   useId,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -63,11 +64,22 @@ export function SheetContent({
   const ctx = useContext(SheetContext);
   const contentRef = useRef<HTMLDivElement>(null);
   const open = Boolean(ctx?.open);
+  const [mounted, setMounted] = useState(open);
   const onOpenChangeRef = useRef(ctx?.onOpenChange);
+
+  if (open && !mounted) {
+    setMounted(true);
+  }
 
   useEffect(() => {
     onOpenChangeRef.current = ctx?.onOpenChange;
   }, [ctx?.onOpenChange]);
+
+  useEffect(() => {
+    if (open || !mounted) return;
+    const timer = window.setTimeout(() => setMounted(false), 230);
+    return () => window.clearTimeout(timer);
+  }, [open, mounted]);
 
   useEffect(() => {
     if (!open) return;
@@ -112,13 +124,16 @@ export function SheetContent({
     };
   }, [open]);
 
-  if (!ctx?.open || typeof document === "undefined") {
+  if (!mounted || !ctx || typeof document === "undefined") {
     return null;
   }
+
+  const dataState = open ? "open" : "closed";
 
   return createPortal(
     <>
       <div
+        data-state={dataState}
         className="aa-overlay fixed inset-0 z-50 bg-overlay-backdrop"
         aria-hidden="true"
         onClick={() => ctx.onOpenChange(false)}
@@ -131,7 +146,13 @@ export function SheetContent({
         aria-labelledby={ctx.titleId}
         aria-describedby={ctx.descId}
         data-side={side}
+        data-state={dataState}
         data-testid={testId}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget && !open) {
+            setMounted(false);
+          }
+        }}
         className={cn(
           "aa-sheet fixed inset-y-0 z-50 flex w-full flex-col border-border-subtle bg-surface text-text-primary shadow-xl focus:outline-none",
           side === "left"
