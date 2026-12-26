@@ -263,7 +263,15 @@ describe("accounts-wallets & kyc-kyb-onboarding (F1/F2)", () => {
       batch,
       actor,
       applicationId: first.data.id,
-      input: { status: "approved", tier: "verified", reasonCode: "none" },
+      input: {
+        status: "approved",
+        tier: "verified",
+        reasonCode: "none",
+        rationale: "Verified beneficial ownership and registration documents cleanly.",
+        docsVerified: true,
+        uboVerified: true,
+        sanctionsChecked: true,
+      },
       correlationId: CORR_ID,
     });
     expect(approved.status).toBe("approved");

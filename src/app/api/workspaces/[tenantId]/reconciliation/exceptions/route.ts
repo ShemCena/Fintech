@@ -52,11 +52,13 @@ export async function GET(
         ? (levelRaw as ReconLevel)
         : undefined;
 
+    const q = sp.get("q")?.trim() || undefined;
     const items = await listReconciliationExceptions(batch, {
       tenantId,
       status,
       severity,
       level,
+      q,
       limit: page.limit,
     });
     return jsonOk({ items }, correlationId);

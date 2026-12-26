@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -15,6 +16,7 @@ interface DropdownContextValue {
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
 }
 
 const DropdownContext = createContext<DropdownContextValue | null>(null);
@@ -28,6 +30,7 @@ export function DropdownMenu({
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   const toggle = useCallback(() => setOpen((v) => !v), []);
 
@@ -40,7 +43,9 @@ export function DropdownMenu({
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -51,8 +56,13 @@ export function DropdownMenu({
     };
   }, [open]);
 
+  const value = useMemo(
+    () => ({ open, setOpen, toggle, triggerRef }),
+    [open, toggle],
+  );
+
   return (
-    <DropdownContext.Provider value={{ open, setOpen, toggle }}>
+    <DropdownContext.Provider value={value}>
       <div ref={rootRef} className={cn("relative inline-block", className)}>
         {children}
       </div>
@@ -74,13 +84,23 @@ export function DropdownMenuTrigger({
   const ctx = useContext(DropdownContext);
   return (
     <button
+      ref={ctx?.triggerRef}
       type="button"
       aria-haspopup="menu"
       aria-expanded={Boolean(ctx?.open)}
       aria-label={ariaLabel}
       title={title}
       onClick={() => ctx?.toggle()}
-      className={cn("cursor-pointer", className)}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowDown" && !ctx?.open) {
+          e.preventDefault();
+          ctx?.setOpen(true);
+        }
+      }}
+      className={cn(
+        "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+        className,
+      )}
     >
       {children}
     </button>
@@ -99,13 +119,48 @@ export function DropdownMenuContent({
   className?: string;
 }) {
   const ctx = useContext(DropdownContext);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!ctx?.open) return;
+    const first = menuRef.current?.querySelector<HTMLButtonElement>(
+      '[role="menuitem"]:not([disabled])',
+    );
+    first?.focus();
+  }, [ctx?.open]);
+
   if (!ctx?.open) return null;
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[role="menuitem"]:not([disabled])',
+      ) ?? [],
+    );
+    if (items.length === 0) return;
+    const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[(currentIndex + 1) % items.length]?.focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(currentIndex - 1 + items.length) % items.length]?.focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0]?.focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1]?.focus();
+    }
+  };
 
   return (
     <div
+      ref={menuRef}
       role="menu"
+      onKeyDown={handleKeyDown}
       className={cn(
-        "aa-popover absolute z-50 min-w-52 overflow-hidden rounded-lg border border-border-subtle bg-elevated p-1 text-text-primary",
+        "aa-popover absolute z-50 min-w-52 overflow-hidden rounded-lg border border-border-subtle bg-elevated p-1 text-text-primary shadow-lg",
         side === "top" ? "bottom-full mb-1.5" : "top-full mt-1.5",
         align === "end" ? "right-0" : "left-0",
         className,

@@ -9,6 +9,7 @@ import { getCurrencyMeta } from "@/lib/money";
 import { requirePermission, requireTenantActor } from "@/modules/auth-rbac";
 import {
   AppError,
+  assertValidMutationRequest,
   getCorrelationId,
   getEnv,
   handleRouteError,
@@ -99,7 +100,7 @@ export async function runSandboxDemoCrmWon(params: {
     [params.fintechTenantId, input.crmTenantId, input.crmDealId],
   );
 
-  return { outcome, eventId, account };
+  return { outcome, eventId, accountId: account?.id ?? null, account };
 }
 
 export async function POST(
@@ -108,6 +109,7 @@ export async function POST(
 ) {
   const correlationId = getCorrelationId(req);
   try {
+    assertValidMutationRequest(req, { requireJsonContentType: false });
     const env = getEnv();
     // Fail-closed outside sandbox mode (never exposed in live production).
     if (!env.SANDBOX_MODE || env.NODE_ENV === "production") {

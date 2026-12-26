@@ -20,6 +20,10 @@ import {
   findLedgerAccountById,
 } from "@/modules/double-entry-ledger";
 import {
+  evaluateTransferPolicy,
+  getApprovalRequestById,
+} from "@/modules/risk-and-approvals";
+import {
   buildTransferEventStatement,
   findTransferById,
   findTransferByIdempotencyKey,
@@ -314,6 +318,56 @@ export async function transitionTransfer(
   } else if (input.action === "route_approval") {
     setClauses.push(`"requires_approval" = 1`);
   } else if (input.action === "auto_authorize" || input.action === "approve") {
+    if (input.action === "auto_authorize") {
+      if (current.requires_approval === 1) {
+        throw new AppError(
+          "APPROVAL_REQUIRED",
+          "Transfer requires dual-control approval and cannot be auto-authorized",
+          { status: 409 },
+        );
+      }
+      const utcNow = new Date(nowMs);
+      const startOfDayMs = Date.UTC(
+        utcNow.getUTCFullYear(),
+        utcNow.getUTCMonth(),
+        utcNow.getUTCDate(),
+      );
+      const dailyRow = await port.queryFirst<{ total: number | null }>(
+        `SELECT COALESCE(SUM("amount_minor"), 0) AS "total"
+         FROM "transfers"
+         WHERE "tenant_id" = ?
+           AND "currency" = ?
+           AND "id" <> ?
+           AND "status" IN ('authorized', 'processing', 'cancellation_pending', 'settled')
+           AND COALESCE("authorized_at", "settled_at", "updated_at") >= ?`,
+        [current.tenant_id, current.currency, current.id, startOfDayMs],
+      );
+      const dailySettledMinor = fromDbInt(dailyRow?.total ?? 0, "daily_settled_minor");
+      const policyDecision = await evaluateTransferPolicy(port, {
+        tenantId: current.tenant_id,
+        actorUserId: input.actorId ?? current.maker_user_id,
+        subjectType: "transfer",
+        currency: current.currency,
+        amountMinor: amount,
+        minorUnitExponent: current.minor_unit_exponent,
+        dailySettledMinor,
+      });
+      if (policyDecision.outcome === "deny_limit_exceeded") {
+        throw new AppError(
+          "LIMIT_EXCEEDED",
+          `${policyDecision.code}: Transfer exceeds tenant ${current.currency} limit`,
+          { status: 422 },
+        );
+      }
+      if (policyDecision.outcome === "require_approval") {
+        throw new AppError(
+          "APPROVAL_REQUIRED",
+          `${policyDecision.reason}: Transfer exceeds auto-authorization threshold and must be routed for approval`,
+          { status: 409 },
+        );
+      }
+    }
+
     if (input.action === "approve") {
       if (!input.approval) {
         throw new AppError("VALIDATION_ERROR", "Approval decision metadata is required");
@@ -324,6 +378,57 @@ export async function transitionTransfer(
       if (input.approval.approvedPayloadHash !== current.payload_hash) {
         throw new AppError("CONFLICT", "APPROVAL_PAYLOAD_MISMATCH: Approval payloadHash does not match current transfer payload");
       }
+
+      // Verify persisted approval_requests row (also enforced atomically by `trg_tr_approve_guard`).
+      const approvalRow = await getApprovalRequestById(
+        port,
+        current.tenant_id,
+        input.approval.approvalId,
+      );
+      if (!approvalRow) {
+        throw new AppError(
+          "CONFLICT",
+          "TRANSFER_APPROVAL_INVALID: Approval request not found for this tenant",
+        );
+      }
+      if (
+        approvalRow.subject_type !== "transfer" ||
+        approvalRow.subject_id !== current.id
+      ) {
+        throw new AppError(
+          "CONFLICT",
+          "TRANSFER_APPROVAL_INVALID: Approval request does not match this transfer",
+        );
+      }
+      if (approvalRow.status !== "approved") {
+        throw new AppError(
+          "CONFLICT",
+          `TRANSFER_APPROVAL_INVALID: Approval request status is '${approvalRow.status}', expected 'approved'`,
+        );
+      }
+      if (approvalRow.payload_hash !== current.payload_hash) {
+        throw new AppError(
+          "CONFLICT",
+          "APPROVAL_PAYLOAD_MISMATCH: Persisted approval payloadHash does not match current transfer payload",
+        );
+      }
+      if (
+        !approvalRow.checker_user_id ||
+        approvalRow.checker_user_id === current.maker_user_id ||
+        approvalRow.checker_user_id === approvalRow.maker_user_id
+      ) {
+        throw new AppError(
+          "FORBIDDEN",
+          "SELF_APPROVAL_FORBIDDEN: Persisted approval violates maker-checker separation of duties",
+        );
+      }
+      if (approvalRow.expires_at <= nowMs) {
+        throw new AppError(
+          "CONFLICT",
+          "APPROVAL_EXPIRED: Persisted approval request has expired",
+        );
+      }
+
       setClauses.push(`"approval_id" = ?`, `"approved_payload_hash" = ?`);
       setParams.push(input.approval.approvalId, input.approval.approvedPayloadHash);
     }
@@ -427,9 +532,9 @@ export async function transitionTransfer(
     });
     statements.push(...settleStmts, {
       sql: `UPDATE "ledger_holds"
-            SET "status" = 'captured', "capture_journal_id" = ?, "version" = "version" + 1, "updated_at" = ?
-            WHERE "id" = ? AND "tenant_id" = ? AND "status" = 'active' AND "version" = ?`,
-      params: [settlementJournalId, nowMs, hold.id, current.tenant_id, hold.version],
+            SET "status" = 'captured', "capture_journal_id" = ?, "version" = ?, "updated_at" = ?
+            WHERE "id" = ? AND "tenant_id" = ?`,
+      params: [settlementJournalId, hold.version + 1, nowMs, hold.id, current.tenant_id],
     });
     setClauses.push(
       `"settlement_journal_id" = ?`,
@@ -493,9 +598,9 @@ export async function transitionTransfer(
     });
     statements.push(...settleStmts, {
       sql: `UPDATE "ledger_holds"
-            SET "status" = 'captured', "capture_journal_id" = ?, "version" = "version" + 1, "updated_at" = ?
-            WHERE "id" = ? AND "tenant_id" = ? AND "status" = 'active' AND "version" = ?`,
-      params: [settlementJournalId, nowMs, hold.id, current.tenant_id, hold.version],
+            SET "status" = 'captured', "capture_journal_id" = ?, "version" = ?, "updated_at" = ?
+            WHERE "id" = ? AND "tenant_id" = ?`,
+      params: [settlementJournalId, hold.version + 1, nowMs, hold.id, current.tenant_id],
     });
     setClauses.push(
       `"settlement_journal_id" = ?`,
@@ -549,9 +654,9 @@ export async function transitionTransfer(
         });
         statements.push(...relStmts, {
           sql: `UPDATE "ledger_holds"
-                SET "status" = 'released', "release_journal_id" = ?, "version" = "version" + 1, "updated_at" = ?
-                WHERE "id" = ? AND "tenant_id" = ? AND "status" = 'active' AND "version" = ?`,
-          params: [releaseJournalId, nowMs, hold.id, current.tenant_id, hold.version],
+                SET "status" = 'released', "release_journal_id" = ?, "version" = ?, "updated_at" = ?
+                WHERE "id" = ? AND "tenant_id" = ?`,
+          params: [releaseJournalId, hold.version + 1, nowMs, hold.id, current.tenant_id],
         });
         setClauses.push(`"release_journal_id" = ?`);
         setParams.push(releaseJournalId);
@@ -714,6 +819,10 @@ export async function listTransfers(
   params: {
     tenantId: string;
     status?: TransferStatus;
+    kind?: TransferKind;
+    currency?: CurrencyCode;
+    accountId?: string;
+    q?: string;
     limit?: number;
     cursor?: string | null;
   },
@@ -723,6 +832,10 @@ export async function listTransfers(
   const rows = await listTransfersCursor(port, {
     tenantId: params.tenantId,
     status: params.status,
+    kind: params.kind,
+    currency: params.currency,
+    accountId: params.accountId,
+    q: params.q,
     limit,
     cursorCreatedAt: decoded?.ts,
     cursorId: decoded?.id,

@@ -1,11 +1,13 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { getBatchPort } from "@/db";
-import type { TransferStatus } from "@/db/schema/transfers";
+import type { TransferKind, TransferStatus } from "@/db/schema/transfers";
 import { fromDbInt } from "@/lib/codecs";
+import type { CurrencyCode } from "@/lib/money";
 import { requirePermission, requireTenantActor } from "@/modules/auth-rbac";
 import {
   AppError,
+  assertValidMutationRequest,
   getCorrelationId,
   handleRouteError,
   jsonOk,
@@ -69,12 +71,30 @@ export async function GET(
     requirePermission(actor, "transfer:read");
 
     const page = parsePageParams(req.nextUrl.searchParams);
-    const statusParam = req.nextUrl.searchParams.get("status") as TransferStatus | null;
+    const sp = req.nextUrl.searchParams;
+    const statusParam = sp.get("status") as TransferStatus | null;
+    const kindParam = sp.get("kind");
+    const kind =
+      kindParam === "internal" || kindParam === "external_payout"
+        ? (kindParam as TransferKind)
+        : undefined;
+    const ccyParam = sp.get("currency")?.toUpperCase();
+    const currency =
+      ccyParam === "USD" || ccyParam === "EUR" || ccyParam === "GBP"
+        ? (ccyParam as CurrencyCode)
+        : undefined;
+    const accountId = sp.get("accountId")?.trim() || undefined;
+    const q = sp.get("q")?.trim() || undefined;
+
     const result = await listTransfers(batch, {
       tenantId,
       status: statusParam ?? undefined,
+      kind,
+      currency,
+      accountId,
+      q,
       limit: page.limit,
-      cursor: req.nextUrl.searchParams.get("cursor"),
+      cursor: sp.get("cursor"),
     });
     return jsonOk(
       {
@@ -94,6 +114,7 @@ export async function POST(
 ) {
   const correlationId = getCorrelationId(req);
   try {
+    assertValidMutationRequest(req);
     const { tenantId } = await ctx.params;
     const batch = getBatchPort();
     const actor = await requireTenantActor(req, tenantId);

@@ -28,9 +28,10 @@ export async function GET(
     const status = (req.nextUrl.searchParams.get("status") ?? undefined) as
       | OutboxStatus
       | undefined;
+    const q = req.nextUrl.searchParams.get("q")?.trim() || undefined;
 
     const [feed, health] = await Promise.all([
-      listOutboxPage({ batch, tenantId, status, page }),
+      listOutboxPage({ batch, tenantId, status, q, page }),
       getSyncHealthSummary(batch, tenantId),
     ]);
 

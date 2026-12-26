@@ -169,6 +169,7 @@ export async function listExceptions(
     status?: ReconExceptionStatus;
     severity?: ReconSeverity;
     level?: ReconLevel;
+    q?: string;
     limit: number;
   },
 ): Promise<ReconciliationExceptionRow[]> {
@@ -185,6 +186,14 @@ export async function listExceptions(
   if (params.level) {
     where.push(`"level" = ?`);
     args.push(params.level);
+  }
+  if (params.q && params.q.trim().length > 0) {
+    const escaped = params.q.trim().replace(/[\\%_]/g, "\\$&");
+    const like = `%${escaped}%`;
+    where.push(
+      `("code" LIKE ? ESCAPE '\\' OR "entity_id" LIKE ? ESCAPE '\\' OR "entity_type" LIKE ? ESCAPE '\\' OR "fingerprint" LIKE ? ESCAPE '\\')`,
+    );
+    args.push(like, like, like, like);
   }
   const safeLimit = Math.min(Math.max(1, params.limit), 100);
   args.push(safeLimit);

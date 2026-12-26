@@ -21,10 +21,7 @@ const httpUrlSchema = z.string().url().refine((val) => {
   return parsed.protocol === "http:" || parsed.protocol === "https:";
 }, "must be an http(s) URL");
 
-const booleanFlagSchema = z
-  .enum(["true", "false"])
-  .optional()
-  .transform((val) => val === "true");
+const optionalBooleanFlagSchema = z.enum(["true", "false"]).optional();
 
 export const envSchema = z
   .object({
@@ -36,11 +33,27 @@ export const envSchema = z
     WEBHOOK_SIGNING_KEK: hexSecretSchema,
     CRM_APP_URL: httpUrlSchema,
     FINTECH_APP_URL: httpUrlSchema,
-    SANDBOX_MODE: booleanFlagSchema.default(true),
-    MFA_ENFORCED: booleanFlagSchema.default(false),
+    SANDBOX_MODE: optionalBooleanFlagSchema,
+    MFA_ENFORCED: optionalBooleanFlagSchema,
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production") {
+      if (env.SANDBOX_MODE === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["SANDBOX_MODE"],
+          message:
+            "SANDBOX_MODE must be explicitly set to 'true' or 'false' in production (fail-closed)",
+        });
+      }
+      const isSandbox = env.SANDBOX_MODE === "true";
+      if (!isSandbox && env.MFA_ENFORCED === "false") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["MFA_ENFORCED"],
+          message: "MFA_ENFORCED cannot be 'false' in live non-sandbox production",
+        });
+      }
       if (env.DATABASE_URL.trim() === ":memory:") {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -53,7 +66,7 @@ export const envSchema = z
         parsedAuthUrl.hostname === "localhost" ||
         parsedAuthUrl.hostname === "127.0.0.1" ||
         parsedAuthUrl.hostname === "[::1]";
-      if (!env.BETTER_AUTH_URL.startsWith("https://") && !(env.SANDBOX_MODE && isLoopback)) {
+      if (!env.BETTER_AUTH_URL.startsWith("https://") && !(isSandbox && isLoopback)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["BETTER_AUTH_URL"],
@@ -62,7 +75,20 @@ export const envSchema = z
         });
       }
     }
-  });
+  })
+  .transform((env) => ({
+    ...env,
+    // In production, never implicitly enable sandbox mode or disable MFA.
+    // Dev/test retain ergonomic local defaults.
+    SANDBOX_MODE:
+      env.SANDBOX_MODE !== undefined
+        ? env.SANDBOX_MODE === "true"
+        : env.NODE_ENV !== "production",
+    MFA_ENFORCED:
+      env.MFA_ENFORCED !== undefined
+        ? env.MFA_ENFORCED === "true"
+        : env.NODE_ENV === "production" && env.SANDBOX_MODE !== "true",
+  }));
 
 export type AppEnv = z.infer<typeof envSchema>;
 

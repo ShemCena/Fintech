@@ -37,6 +37,11 @@ async function seedTransferEnv(fixture: ParityDriverFixture, fundMinor = 10000n)
       sql: `INSERT INTO user (id, name, email) VALUES (?, 'Checker', 'checker@acme.test')`,
       params: [CHECKER_ID],
     },
+    {
+      sql: `INSERT INTO tenant_transfer_limits (id, tenant_id, currency, per_tx_limit_minor, daily_limit_minor, approval_threshold_minor, updated_by_user_id)
+            VALUES (?, ?, 'USD', 100000, 500000, 10000, ?)`,
+      params: [randomUUID(), TENANT_ID, MAKER_ID],
+    },
   ]);
 
   const cash = await ensureSystemAccount(fixture.port, {
@@ -333,7 +338,7 @@ describe.each(fixtures)("F2 transfer state machine & holds ($name)", (fixture) =
       }),
     ).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
 
-    // Valid checker succeeds
+    // Valid checker succeeds ONLY with a persisted, approved, unexpired approval_requests row
     const validHash = await computeTransferPayloadHash({
       tenantId: TENANT_ID,
       kind: "external_payout",
@@ -345,12 +350,30 @@ describe.each(fixtures)("F2 transfer state machine & holds ($name)", (fixture) =
       minorUnitExponent: 2,
       memo: null,
     });
+    const validApprovalId = randomUUID();
+    await fixture.port.executeBatch([
+      {
+        sql: `INSERT INTO approval_requests (id, tenant_id, subject_type, subject_id, subject_version, payload_hash, currency, amount_minor, minor_unit_exponent, maker_user_id, checker_user_id, reason, status, expires_at, decided_at)
+              VALUES (?, ?, 'transfer', ?, ?, ?, 'USD', 4000, 2, ?, ?, 'ABOVE_THRESHOLD', 'approved', ?, ?)`,
+        params: [
+          validApprovalId,
+          TENANT_ID,
+          tr.id,
+          tr.version,
+          validHash,
+          MAKER_ID,
+          CHECKER_ID,
+          Date.now() + 86_400_000,
+          Date.now(),
+        ],
+      },
+    ]);
     tr = await transitionTransfer(fixture.port, {
       tenantId: TENANT_ID,
       transferId: tr.id,
       action: "approve",
       approval: {
-        approvalId: randomUUID(),
+        approvalId: validApprovalId,
         approvedPayloadHash: validHash,
         checkerUserId: CHECKER_ID,
       },

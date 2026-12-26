@@ -4,6 +4,7 @@ import { getBatchPort } from "@/db";
 import { MockPayoutProvider } from "@/lib/providers/payout";
 import { requirePermission, requireTenantActor } from "@/modules/auth-rbac";
 import {
+  assertValidMutationRequest,
   getCorrelationId,
   handleRouteError,
   jsonOk,
@@ -60,6 +61,7 @@ export async function POST(
 ) {
   const correlationId = getCorrelationId(req);
   try {
+    assertValidMutationRequest(req);
     const { tenantId } = await ctx.params;
     const batch = getBatchPort();
     const actor = await requireTenantActor(req, tenantId);
@@ -80,6 +82,7 @@ export async function POST(
               const provider = new MockPayoutProvider({ sandboxMode: true });
               return {
                 providerName: provider.name,
+                simulated: true,
                 listSettlements: (sinceIso: string, untilIso: string) =>
                   provider.listSettlements(sinceIso, untilIso),
               };

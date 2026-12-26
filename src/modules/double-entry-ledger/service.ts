@@ -381,14 +381,16 @@ export async function releaseHold(
   });
 
   // `lh_resolution_chk` enforces release_journal_id IS NOT NULL for 'released'.
+  // Omit status/version from WHERE so `trg_lh_before_update_cas` ALWAYS fires
+  // and rolls back the entire D1/SQLite batch (including release journal) on race.
   statements.push({
     sql: `UPDATE "ledger_holds"
           SET "status" = 'released',
               "release_journal_id" = ?,
-              "version" = "version" + 1,
+              "version" = ?,
               "updated_at" = ?
-          WHERE "id" = ? AND "tenant_id" = ? AND "status" = 'active' AND "version" = ?`,
-    params: [releaseJournalId, nowMs, hold.id, params.tenantId, hold.version],
+          WHERE "id" = ? AND "tenant_id" = ?`,
+    params: [releaseJournalId, hold.version + 1, nowMs, hold.id, params.tenantId],
   });
 
   try {
@@ -456,14 +458,16 @@ export async function captureHold(
     nowMs,
   });
 
+  // Omit status/version from WHERE so `trg_lh_before_update_cas` ALWAYS fires
+  // and rolls back the entire D1/SQLite batch (including capture journal) on race.
   statements.push({
     sql: `UPDATE "ledger_holds"
           SET "status" = 'captured',
               "capture_journal_id" = ?,
-              "version" = "version" + 1,
+              "version" = ?,
               "updated_at" = ?
-          WHERE "id" = ? AND "tenant_id" = ? AND "status" = 'active' AND "version" = ?`,
-    params: [captureJournalId, nowMs, hold.id, params.tenantId, hold.version],
+          WHERE "id" = ? AND "tenant_id" = ?`,
+    params: [captureJournalId, hold.version + 1, nowMs, hold.id, params.tenantId],
   });
 
   try {

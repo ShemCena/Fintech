@@ -57,11 +57,13 @@ function formatTs(ms: number | null): string {
 }
 
 export default function ReconciliationPage() {
-  const { tenantId, refreshKey, refreshCounts } = useWorkspace();
+  const { tenantId, role, refreshKey, refreshCounts } = useWorkspace();
   const { toast } = useToast();
+  const canMutate = role !== "VIEWER";
 
   const [runs, setRuns] = useState<ReconRunItem[]>([]);
   const [selectedRun, setSelectedRun] = useState<ReconRunItem | null>(null);
+  const [selectedException, setSelectedException] = useState<ReconExceptionItem | null>(null);
   const [exceptions, setExceptions] = useState<ReconExceptionItem[]>([]);
   const [loadedKey, setLoadedKey] = useState("");
   const [runningLevel, setRunningLevel] = useState<string | null>(null);
@@ -201,10 +203,10 @@ export default function ReconciliationPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="max-w-[1600px] space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-text-primary">
+          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
             Reconciliation & Exceptions
           </h1>
           <p className="mt-0.5 text-xs text-text-secondary">
@@ -221,7 +223,7 @@ export default function ReconciliationPage() {
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Refresh
           </Button>
-          {(["L1_ledger", "L2_projection", "L3_external"] as const).map((lvl) => (
+          {canMutate ? (["L1_ledger", "L2_projection", "L3_external"] as const).map((lvl) => (
             <Button
               key={lvl}
               variant={lvl === "L1_ledger" ? "primary" : "secondary"}
@@ -231,8 +233,13 @@ export default function ReconciliationPage() {
             >
               <Play className="h-3 w-3" aria-hidden="true" />
               {runningLevel === lvl ? `Running ${lvl.slice(0, 2)}…` : `Run ${lvl.slice(0, 2)}`}
+              {lvl === "L3_external" ? (
+                <Badge variant="warning" className="ml-0.5 px-1 py-0 text-[9px] uppercase">
+                  Sim
+                </Badge>
+              ) : null}
             </Button>
-          ))}
+          )) : null}
         </div>
       </div>
 
@@ -264,11 +271,29 @@ export default function ReconciliationPage() {
                 </tr>
               ) : (
                 exceptions.map((exc) => (
-                  <tr key={exc.id} className="hover:bg-muted/50">
+                  <tr
+                    key={exc.id}
+                    tabIndex={0}
+                    onClick={() => setSelectedException(exc)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedException(exc);
+                      }
+                    }}
+                    className="cursor-pointer hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
+                  >
                     <td className="px-4 py-2.5 font-mono text-[11px] text-text-primary">
                       {exc.code}
                     </td>
-                    <td className="px-4 py-2.5 text-text-secondary">{exc.level}</td>
+                    <td className="px-4 py-2.5 text-text-secondary">
+                      <span className="inline-flex items-center gap-1.5">
+                        {exc.level}
+                        {exc.level === "L3_external" ? (
+                          <Badge variant="warning" className="px-1 py-0 text-[9px] uppercase">Sim</Badge>
+                        ) : null}
+                      </span>
+                    </td>
                     <td className="px-4 py-2.5">
                       <Badge variant={badgeVariantForStatus(exc.severity)}>
                         {exc.severity}
@@ -287,8 +312,8 @@ export default function ReconciliationPage() {
                         {exc.status}
                       </Badge>
                     </td>
-                    <td className="px-4 py-2.5 text-right">
-                      {exc.status === "open" || exc.status === "investigating" ? (
+                    <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                      {canMutate && (exc.status === "open" || exc.status === "investigating") ? (
                         <Button
                           variant="secondary"
                           size="sm"
@@ -302,7 +327,9 @@ export default function ReconciliationPage() {
                           Resolve
                         </Button>
                       ) : (
-                        <span className="text-[11px] text-text-secondary">closed</span>
+                        <span className="text-[11px] text-text-secondary">
+                          {exc.status === "open" || exc.status === "investigating" ? "view" : "closed"}
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -342,8 +369,15 @@ export default function ReconciliationPage() {
                 runs.map((run) => (
                   <tr
                     key={run.id}
+                    tabIndex={0}
                     onClick={() => setSelectedRun(run)}
-                    className="cursor-pointer transition-colors hover:bg-muted/50"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedRun(run);
+                      }
+                    }}
+                    className="cursor-pointer transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
                   >
                     <td className="px-4 py-2.5">
                       <CopyId value={run.id} label="run ID" truncate={12} className="-ml-1.5" />
@@ -370,6 +404,94 @@ export default function ReconciliationPage() {
           </table>
         </div>
       </section>
+
+      <DetailDrawer
+        open={Boolean(selectedException)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedException(null);
+        }}
+        title={selectedException ? `Exception: ${selectedException.code}` : "Exception"}
+        description={selectedException?.id}
+        headerBadge={
+          selectedException ? (
+            <Badge variant={badgeVariantForStatus(selectedException.severity)}>
+              {selectedException.severity}
+            </Badge>
+          ) : undefined
+        }
+        footer={
+          selectedException &&
+          canMutate &&
+          (selectedException.status === "open" || selectedException.status === "investigating") ? (
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setResolveTarget(selectedException);
+                  setResolveStatus("resolved");
+                  setResolveNote(selectedException.resolution_note ?? "");
+                  setSelectedException(null);
+                }}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Resolve Exception
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
+        {selectedException ? (
+          <div className="space-y-3 text-xs">
+            <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                <dt className="text-[11px] text-text-muted">Level</dt>
+                <dd className="mt-1 flex items-center gap-1.5 font-medium text-text-primary">
+                  {selectedException.level}
+                  {selectedException.level === "L3_external" ? (
+                    <Badge variant="warning" className="px-1 py-0 text-[9px] uppercase">Sim</Badge>
+                  ) : null}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                <dt className="text-[11px] text-text-muted">Status</dt>
+                <dd className="mt-1">
+                  <Badge variant={badgeVariantForStatus(selectedException.status)}>
+                    {selectedException.status}
+                  </Badge>
+                </dd>
+              </div>
+              <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                <dt className="text-[11px] text-text-muted">Delta</dt>
+                <dd className="mt-1 font-semibold text-text-primary tabular-nums">
+                  {selectedException.delta_minor !== null && selectedException.currency
+                    ? formatMinorUnits(String(selectedException.delta_minor), selectedException.currency)
+                    : selectedException.delta_minor ?? "—"}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-border-subtle bg-canvas p-3">
+                <dt className="text-[11px] text-text-muted">Last Detected</dt>
+                <dd className="mt-1 text-text-primary tabular-nums">
+                  {formatTs(selectedException.last_detected_at)}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-border-subtle bg-canvas p-3 sm:col-span-2">
+                <dt className="text-[11px] text-text-muted">Affected Entity</dt>
+                <dd className="mt-1 flex items-center gap-2 font-mono text-[11px] text-text-primary">
+                  <span>{selectedException.entity_type}</span>
+                  <CopyId value={selectedException.entity_id} label="entity ID" truncate={18} />
+                </dd>
+              </div>
+            </dl>
+            <div className="rounded-lg border border-border-subtle bg-muted p-3">
+              <p className="text-[11px] font-medium text-text-secondary">Resolution Note</p>
+              <p className="mt-1 text-text-primary">
+                {selectedException.resolution_note || "No operator notes recorded yet."}
+              </p>
+            </div>
+          </div>
+        ) : null}
+      </DetailDrawer>
 
       <DetailDrawer
         open={Boolean(selectedRun)}

@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   type ReactNode,
 } from "react";
@@ -32,9 +33,13 @@ export function Dialog({
 }) {
   const titleId = useId();
   const descId = useId();
+  const value = useMemo(
+    () => ({ open, onOpenChange, titleId, descId }),
+    [open, onOpenChange, titleId, descId],
+  );
 
   return (
-    <DialogContext.Provider value={{ open, onOpenChange, titleId, descId }}>
+    <DialogContext.Provider value={value}>
       {children}
     </DialogContext.Provider>
   );
@@ -56,18 +61,28 @@ export function DialogContent({
 }) {
   const ctx = useContext(DialogContext);
   const contentRef = useRef<HTMLDivElement>(null);
+  const open = Boolean(ctx?.open);
+  const onOpenChangeRef = useRef(ctx?.onOpenChange);
 
   useEffect(() => {
-    if (!ctx?.open) return;
+    onOpenChangeRef.current = ctx?.onOpenChange;
+  }, [ctx?.onOpenChange]);
+
+  useEffect(() => {
+    if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
     const node = contentRef.current;
     const firstFocusable = node?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-    firstFocusable?.focus();
+    if (firstFocusable) {
+      firstFocusable.focus();
+    } else {
+      node?.focus();
+    }
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        ctx.onOpenChange(false);
+        onOpenChangeRef.current?.(false);
         return;
       }
       if (event.key === "Tab" && node) {
@@ -92,7 +107,7 @@ export function DialogContent({
       document.removeEventListener("keydown", onKeyDown);
       previous?.focus?.();
     };
-  }, [ctx]);
+  }, [open]);
 
   if (!ctx?.open || typeof document === "undefined") {
     return null;
@@ -101,12 +116,13 @@ export function DialogContent({
   return createPortal(
     <>
       <div
-        className="aa-overlay fixed inset-0 z-50 bg-overlay-backdrop backdrop-blur-[1px]"
+        className="aa-overlay fixed inset-0 z-50 bg-overlay-backdrop"
         aria-hidden="true"
         onClick={() => ctx.onOpenChange(false)}
       />
       <div
         ref={contentRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={ctx.titleId}
@@ -114,7 +130,7 @@ export function DialogContent({
         data-testid={testId}
         className={cn(
           "aa-dialog fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto",
-          "rounded-xl border border-border-subtle bg-elevated p-5 text-text-primary focus:outline-none",
+          "rounded-xl border border-border-subtle bg-elevated p-5 text-text-primary shadow-xl focus:outline-none",
           className,
         )}
       >

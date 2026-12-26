@@ -7,6 +7,7 @@ import {
 } from "@/modules/accounts-wallets";
 import { requirePermission, requireTenantActor } from "@/modules/auth-rbac";
 import {
+  assertValidMutationRequest,
   getCorrelationId,
   handleRouteError,
   jsonOk,
@@ -37,6 +38,7 @@ export async function PATCH(
 ) {
   const correlationId = getCorrelationId(req);
   try {
+    assertValidMutationRequest(req);
     const { tenantId, walletId } = await ctx.params;
     const batch = getBatchPort();
     const actor = await requireTenantActor(req, tenantId);

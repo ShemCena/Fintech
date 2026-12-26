@@ -66,6 +66,13 @@ export const decideApprovalSchema = z
   })
   .strict();
 
+export interface ApprovalJournalLegPreview {
+  direction: "debit" | "credit";
+  accountLabel: string;
+  amountMinor: string;
+  currency: string;
+}
+
 export interface ApprovalRequestDto {
   id: string;
   tenantId: string;
@@ -77,7 +84,11 @@ export interface ApprovalRequestDto {
   amountMinor: string;
   minorUnitExponent: number;
   makerUserId: string;
+  makerName: string | null;
+  makerEmail: string | null;
   checkerUserId: string | null;
+  checkerName: string | null;
+  checkerEmail: string | null;
   reason: string;
   decisionNote: string | null;
   policyVersion: string;
@@ -85,6 +96,10 @@ export interface ApprovalRequestDto {
   expiresAtMs: number;
   decidedAtMs: number | null;
   createdAtMs: number;
+  counterparty: string | null;
+  rail: string | null;
+  journalLegsPreview: ApprovalJournalLegPreview[];
+  isMaker: boolean;
 }
 
 export interface TransferLimitDto {
@@ -99,7 +114,19 @@ export interface TransferLimitDto {
   updatedAtMs: number;
 }
 
-function toApprovalDto(row: ApprovalRequestRow): ApprovalRequestDto {
+function toApprovalDto(
+  row: ApprovalRequestRow,
+  extras?: {
+    actorUserId?: string;
+    makerName?: string | null;
+    makerEmail?: string | null;
+    checkerName?: string | null;
+    checkerEmail?: string | null;
+    counterparty?: string | null;
+    rail?: string | null;
+    journalLegsPreview?: ApprovalJournalLegPreview[];
+  },
+): ApprovalRequestDto {
   return {
     id: row.id,
     tenantId: row.tenant_id,
@@ -111,7 +138,11 @@ function toApprovalDto(row: ApprovalRequestRow): ApprovalRequestDto {
     amountMinor: String(row.amount_minor),
     minorUnitExponent: row.minor_unit_exponent,
     makerUserId: row.maker_user_id,
+    makerName: extras?.makerName ?? null,
+    makerEmail: extras?.makerEmail ?? null,
     checkerUserId: row.checker_user_id,
+    checkerName: extras?.checkerName ?? null,
+    checkerEmail: extras?.checkerEmail ?? null,
     reason: row.reason,
     decisionNote: row.decision_note,
     policyVersion: row.policy_version,
@@ -119,6 +150,10 @@ function toApprovalDto(row: ApprovalRequestRow): ApprovalRequestDto {
     expiresAtMs: row.expires_at,
     decidedAtMs: row.decided_at,
     createdAtMs: row.created_at,
+    counterparty: extras?.counterparty ?? null,
+    rail: extras?.rail ?? (row.subject_type === "ledger_reversal" ? "ledger_reversal" : null),
+    journalLegsPreview: extras?.journalLegsPreview ?? [],
+    isMaker: extras?.actorUserId ? row.maker_user_id === extras.actorUserId : false,
   };
 }
 
@@ -263,7 +298,8 @@ export async function listApprovals(params: {
   page: PageParams;
   status?: ApprovalRequestStatus;
 }): Promise<{ items: ApprovalRequestDto[]; nextCursor: string | null }> {
-  requirePermission(params.actor, "transfer:approve");
+  // Read-only roles (e.g. VIEWER) may inspect approvals; mutations stay gated by transfer:approve.
+  requirePermission(params.actor, "workspace:read");
   const rows = await listApprovalRequestRows({
     batch: params.batch,
     tenantId: params.actor.tenantId,
@@ -275,8 +311,122 @@ export async function listApprovals(params: {
   const hasMore = rows.length > params.page.limit;
   const pageRows = hasMore ? rows.slice(0, params.page.limit) : rows;
   const last = pageRows[pageRows.length - 1];
+
+  const userIds = Array.from(
+    new Set(
+      pageRows
+        .flatMap((r) => [r.maker_user_id, r.checker_user_id])
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
+  const transferIds = pageRows
+    .filter((r) => r.subject_type === "transfer")
+    .map((r) => r.subject_id);
+  const journalIds = pageRows
+    .filter((r) => r.subject_type === "ledger_reversal")
+    .map((r) => r.subject_id);
+
+  const [users, transfers, journals] = await Promise.all([
+    userIds.length > 0
+      ? params.batch.queryAll<{ id: string; name: string; email: string }>(
+          `SELECT "id", "name", "email" FROM "user" WHERE "id" IN (${userIds.map(() => "?").join(", ")})`,
+          userIds,
+        )
+      : Promise.resolve([]),
+    transferIds.length > 0
+      ? params.batch.queryAll<{
+          id: string;
+          kind: string;
+          source_wallet_id: string;
+          destination_wallet_id: string | null;
+          external_beneficiary_ref: string | null;
+          currency: string;
+          amount_minor: number;
+          memo: string | null;
+        }>(
+          `SELECT "id", "kind", "source_wallet_id", "destination_wallet_id",
+                  "external_beneficiary_ref", "currency", "amount_minor", "memo"
+           FROM "transfers"
+           WHERE "tenant_id" = ? AND "id" IN (${transferIds.map(() => "?").join(", ")})`,
+          [params.actor.tenantId, ...transferIds],
+        )
+      : Promise.resolve([]),
+    journalIds.length > 0
+      ? params.batch.queryAll<{
+          id: string;
+          reference_type: string;
+          reference_id: string;
+          description: string;
+        }>(
+          `SELECT "id", "reference_type", "reference_id", "description"
+           FROM "ledger_journals"
+           WHERE "tenant_id" = ? AND "id" IN (${journalIds.map(() => "?").join(", ")})`,
+          [params.actor.tenantId, ...journalIds],
+        )
+      : Promise.resolve([]),
+  ]);
+
+  const userMap = new Map(users.map((u) => [u.id, u]));
+  const transferMap = new Map(transfers.map((t) => [t.id, t]));
+  const journalMap = new Map(journals.map((j) => [j.id, j]));
+
   return {
-    items: pageRows.map(toApprovalDto),
+    items: pageRows.map((row) => {
+      const maker = userMap.get(row.maker_user_id);
+      const checker = row.checker_user_id ? userMap.get(row.checker_user_id) : undefined;
+      let counterparty: string | null = null;
+      let rail: string | null = row.subject_type === "ledger_reversal" ? "ledger_reversal" : null;
+      let journalLegsPreview: ApprovalJournalLegPreview[] = [];
+
+      if (row.subject_type === "transfer") {
+        const tr = transferMap.get(row.subject_id);
+        if (tr) {
+          rail = tr.kind;
+          counterparty =
+            tr.kind === "internal"
+              ? tr.destination_wallet_id
+              : tr.external_beneficiary_ref;
+          journalLegsPreview = [
+            {
+              direction: "debit",
+              accountLabel: `wallet:${tr.source_wallet_id.slice(0, 8)}:available`,
+              amountMinor: String(tr.amount_minor),
+              currency: tr.currency,
+            },
+            {
+              direction: "credit",
+              accountLabel: `wallet:${tr.source_wallet_id.slice(0, 8)}:held`,
+              amountMinor: String(tr.amount_minor),
+              currency: tr.currency,
+            },
+          ];
+        }
+      } else {
+        const jrn = journalMap.get(row.subject_id);
+        if (jrn) {
+          counterparty = jrn.reference_id;
+          journalLegsPreview = [
+            {
+              direction: "debit",
+              accountLabel: `Reversal of journal ${jrn.id.slice(0, 8)}`,
+              amountMinor: String(row.amount_minor),
+              currency: row.currency,
+            },
+          ];
+        }
+      }
+
+      return toApprovalDto(row, {
+        actorUserId: params.actor.userId,
+        makerName: maker?.name ?? null,
+        makerEmail: maker?.email ?? null,
+        checkerName: checker?.name ?? null,
+        checkerEmail: checker?.email ?? null,
+        counterparty,
+        rail,
+        journalLegsPreview,
+      });
+    }),
     nextCursor:
       hasMore && last
         ? encodeCursor({ ts: last.created_at, id: last.id })
@@ -294,6 +444,8 @@ export async function decideApproval(params: {
   loadLiveSubjectPayload?: (
     row: ApprovalRequestRow,
   ) => Promise<ApprovalSubjectPayload | null>;
+  /** Optional direct live payload hash loader (e.g., canonical transfers.payload_hash). */
+  loadLiveSubjectHash?: (row: ApprovalRequestRow) => Promise<string | null>;
   mfaEnforced?: boolean;
   nowMs?: number;
 }): Promise<ApprovalRequestDto> {
@@ -367,7 +519,51 @@ export async function decideApproval(params: {
     );
   }
 
-  if (params.loadLiveSubjectPayload) {
+  if (params.loadLiveSubjectHash) {
+    const liveHash = await params.loadLiveSubjectHash(existing);
+    if (!liveHash) {
+      await params.batch.executeBatch([
+        buildMarkApprovalStatusStatement({
+          id: existing.id,
+          tenantId: params.actor.tenantId,
+          nextStatus: "invalidated",
+          note: "SUBJECT_NOT_FOUND",
+          nowMs,
+        }),
+      ]);
+      throw new AppError(
+        "STALE_VERSION",
+        "APPROVAL_PAYLOAD_MISMATCH: Underlying subject no longer exists",
+      );
+    }
+    if (!timingSafeEqualHex(existing.payload_hash, liveHash.toLowerCase())) {
+      const invalidateAudit = await buildAuditInsertStatement({
+        tenantId: params.actor.tenantId,
+        actorUserId: params.actor.userId,
+        actorRole: params.actor.role,
+        action: "approval.invalidated",
+        entityType: "approval_request",
+        entityId: existing.id,
+        diffSummary: { reason: "LIVE_PAYLOAD_HASH_MISMATCH" },
+        correlationId: params.correlationId,
+        createdAtMs: nowMs,
+      });
+      await params.batch.executeBatch([
+        buildMarkApprovalStatusStatement({
+          id: existing.id,
+          tenantId: params.actor.tenantId,
+          nextStatus: "invalidated",
+          note: "LIVE_PAYLOAD_HASH_MISMATCH",
+          nowMs,
+        }),
+        invalidateAudit,
+      ]);
+      throw new AppError(
+        "STALE_VERSION",
+        "APPROVAL_PAYLOAD_MISMATCH: Underlying subject changed after approval request",
+      );
+    }
+  } else if (params.loadLiveSubjectPayload) {
     const livePayload = await params.loadLiveSubjectPayload(existing);
     if (!livePayload) {
       await params.batch.executeBatch([
@@ -460,7 +656,7 @@ export async function decideApproval(params: {
   if (!updated) {
     throw new AppError("INTERNAL_ERROR", "Updated approval row not found");
   }
-  return toApprovalDto(updated);
+  return toApprovalDto(updated, { actorUserId: params.actor.userId });
 }
 
 export {

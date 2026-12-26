@@ -22,6 +22,7 @@ export async function GET(
     const page = parsePageParams(url.searchParams);
     const entityType = url.searchParams.get("entityType") ?? undefined;
     const entityId = url.searchParams.get("entityId") ?? undefined;
+    const accountId = url.searchParams.get("accountId")?.trim() || undefined;
 
     const result = await listAuditFeed({
       batch: getBatchPort(),
@@ -29,6 +30,7 @@ export async function GET(
       page,
       entityType,
       entityId,
+      accountId,
     });
     return jsonOk(result, correlationId);
   } catch (err) {

@@ -76,6 +76,7 @@ export function TopBar({
   const [signingOut, setSigningOut] = useState(false);
 
   const breadcrumbs = getBreadcrumbs(pathname);
+  const canCreate = activeWorkspace.role !== "VIEWER";
   const attentionCount =
     counts.pendingApprovalsCount + counts.openExceptionsCount;
 
@@ -93,7 +94,7 @@ export function TopBar({
   return (
     <header
       data-testid="top-bar"
-      className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-surface/95 px-3 backdrop-blur-[4px] md:px-5"
+      className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 md:px-5"
     >
       {/* Left: Mobile Trigger + Collapse Toggle + Breadcrumbs */}
       <div className="flex min-w-0 items-center gap-2">
@@ -178,7 +179,8 @@ export function TopBar({
           <Search className="h-4 w-4" aria-hidden="true" />
         </Button>
 
-        {/* + New Quick Menu */}
+        {/* + New Quick Menu (hidden for VIEWER) */}
+        {canCreate ? (
         <DropdownMenu className="hidden sm:inline-block">
           <DropdownMenuTrigger
             ariaLabel="Create new record"
@@ -204,6 +206,7 @@ export function TopBar({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        ) : null}
 
         {/* Attention Bell Popover */}
         <DropdownMenu>

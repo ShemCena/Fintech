@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import type { IntegrationErrorCode } from "@contracts/v1";
+import { logger } from "./logger";
+import { redactStringValue } from "./redactor";
 
 export type AppErrorCode = IntegrationErrorCode;
 
@@ -77,6 +79,24 @@ export function handleRouteError(err: unknown, correlationId: string) {
       { status: 400 },
     );
   }
+
+  const rawMessage = err instanceof Error ? err.message : String(err);
+  const rawName = err instanceof Error ? err.name : typeof err;
+  const rawCode =
+    err && typeof err === "object" && "code" in err && typeof err.code === "string"
+      ? err.code
+      : undefined;
+  const rawStack =
+    err instanceof Error && typeof err.stack === "string"
+      ? redactStringValue(err.stack).split("\n").slice(0, 8).join("\n")
+      : undefined;
+  logger.error("Unhandled route error", {
+    correlationId,
+    errorName: rawName,
+    ...(rawCode ? { errorCode: rawCode } : {}),
+    message: redactStringValue(rawMessage),
+    ...(rawStack ? { stack: rawStack } : {}),
+  });
 
   return NextResponse.json(
     {

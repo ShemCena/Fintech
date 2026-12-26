@@ -16,6 +16,6 @@ export default defineConfig({
       "tests/parity/**/*.test.ts",
       "tests/integration/**/*.test.ts",
     ],
-    passWithNoTests: true,
+    passWithNoTests: false,
   },
 });

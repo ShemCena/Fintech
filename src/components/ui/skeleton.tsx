@@ -94,9 +94,13 @@ export function TableRowsSkeleton({
   label?: string;
 }) {
   return (
-    <tbody aria-busy="true" aria-label={label} className="divide-y divide-border-subtle">
+    <>
       {Array.from({ length: rows }).map((_, r) => (
-        <tr key={r}>
+        <tr
+          key={r}
+          aria-busy="true"
+          aria-label={r === 0 ? label : undefined}
+        >
           {Array.from({ length: columns }).map((__, c) => (
             <td key={c} className="px-4 py-3">
               <Skeleton
@@ -113,7 +117,7 @@ export function TableRowsSkeleton({
           ))}
         </tr>
       ))}
-    </tbody>
+    </>
   );
 }
 

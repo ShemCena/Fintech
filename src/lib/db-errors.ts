@@ -129,11 +129,75 @@ export type MappedDbError = {
 };
 
 export function classifyFintechDbError(err: unknown): MappedDbError {
+  const text = getDbErrorMessage(err);
   if (isLedgerImmutableError(err)) {
     return {
       status: 409,
       code: "LEDGER_IMMUTABLE",
       message: "Immutable ledger/audit record cannot be modified or deleted",
+    };
+  }
+  if (/HOLD_ALREADY_RESOLVED|HOLD_STALE_VERSION/i.test(text)) {
+    return {
+      status: 409,
+      code: "HOLD_ALREADY_RESOLVED",
+      message: "Hold has already been released, captured, or updated concurrently",
+    };
+  }
+  if (/EXCEPTION_ALREADY_TERMINAL/i.test(text)) {
+    return {
+      status: 409,
+      code: "EXCEPTION_ALREADY_TERMINAL",
+      message: "Reconciliation exception is already resolved or waived",
+    };
+  }
+  if (/TRANSFER_APPROVAL_REQUIRED/i.test(text)) {
+    return {
+      status: 409,
+      code: "TRANSFER_APPROVAL_REQUIRED",
+      message: "Approval is required before authorizing this transfer",
+    };
+  }
+  if (/TRANSFER_APPROVAL_INVALID/i.test(text)) {
+    return {
+      status: 409,
+      code: "TRANSFER_APPROVAL_INVALID",
+      message: "Persisted approval record is invalid, unapproved, expired, mismatched, or violates SoD",
+    };
+  }
+  if (/TRANSFER_STALE_VERSION/i.test(text)) {
+    return {
+      status: 409,
+      code: "TRANSFER_STALE_VERSION",
+      message: "Concurrent transfer transition conflict; retry with fresh state",
+    };
+  }
+  if (/LEDGER_ACCOUNT_MISMATCH/i.test(text)) {
+    return {
+      status: 422,
+      code: "LEDGER_ACCOUNT_MISMATCH",
+      message: "Ledger entry account tenant, currency, exponent, or status does not match journal",
+    };
+  }
+  if (/LEDGER_JOURNAL_MISMATCH/i.test(text)) {
+    return {
+      status: 422,
+      code: "LEDGER_JOURNAL_MISMATCH",
+      message: "Ledger entry tenant, currency, or exponent does not match journal",
+    };
+  }
+  if (/SEAL_JOURNAL_MISMATCH/i.test(text)) {
+    return {
+      status: 422,
+      code: "SEAL_JOURNAL_MISMATCH",
+      message: "Ledger journal seal does not match parent journal tenant or currency",
+    };
+  }
+  if (/REVERSAL_ORIGINAL_INVALID/i.test(text)) {
+    return {
+      status: 422,
+      code: "REVERSAL_ORIGINAL_INVALID",
+      message: "Original journal cannot be reversed (missing, cross-tenant, currency mismatch, or already a reversal)",
     };
   }
   if (isInsufficientFundsError(err)) {

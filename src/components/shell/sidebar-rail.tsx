@@ -108,19 +108,33 @@ function RailBody({
   } = useWorkspace();
 
   return (
-    <div className="flex h-full flex-col bg-surface">
-      {/* Brand Header */}
+    <div className="flex h-full flex-col bg-muted">
+      {/* Brand Header (CRM parity triangle SVG mark) */}
       <div className="flex h-14 shrink-0 items-center border-b border-border-subtle px-3.5">
         <Link
           href="/"
           onClick={onNavigate}
           className={cn(
-            "flex min-w-0 items-center gap-2.5",
+            "flex min-w-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
             collapsed && "w-full justify-center",
           )}
         >
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent-primary text-[11px] font-bold tracking-tight text-accent-foreground">
-            FT
+          <span
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-primary text-accent-foreground"
+            aria-hidden="true"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M8 2L13.5 12.5H10.7L8 7.1L5.3 12.5H2.5L8 2Z"
+                fill="currentColor"
+              />
+            </svg>
           </span>
           {!collapsed ? (
             <div className="min-w-0">
@@ -135,71 +149,14 @@ function RailBody({
         </Link>
       </div>
 
-      {/* Grouped Navigation */}
-      <nav
-        aria-label="Primary navigation"
-        className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4"
-      >
-        {NAV_SECTIONS.map((section) => (
-          <div key={section.id} className="space-y-1">
-            {!collapsed ? (
-              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-text-muted">
-                {section.label}
-              </p>
-            ) : null}
-            {section.items.map((item) => {
-              const Icon = item.icon;
-              const active = isNavActive(pathname, item);
-              const badgeCount = item.badgeKey ? counts[item.badgeKey] : 0;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={onNavigate}
-                  title={collapsed ? item.label : undefined}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "aa-press flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-xs font-medium md:min-h-8",
-                    active
-                      ? "bg-accent-subtle text-accent-text"
-                      : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
-                    collapsed && "justify-center px-0",
-                  )}
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {!collapsed ? (
-                    <>
-                      <span className="truncate">{item.label}</span>
-                      {badgeCount > 0 ? (
-                        <span
-                          className={cn(
-                            "ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums",
-                            item.badgeKey === "openExceptionsCount"
-                              ? "bg-danger-bg text-danger-text"
-                              : "bg-warning-bg text-warning-text",
-                          )}
-                        >
-                          {badgeCount}
-                        </span>
-                      ) : null}
-                    </>
-                  ) : null}
-                </Link>
-              );
-            })}
-          </div>
-        ))}
-      </nav>
-
-      {/* Footer: Workspace Switcher (ZERO Sign-Out or Open CRM link in rail) */}
-      <div className="shrink-0 border-t border-border-subtle p-2.5">
-
+      {/* Top Workspace Switcher (CRM parity position) */}
+      <div className="shrink-0 border-b border-border-subtle p-2.5">
         <DropdownMenu className="w-full">
           <DropdownMenuTrigger
             title={activeWorkspace.name}
             ariaLabel="Switch workspace"
             className={cn(
-              "aa-press flex w-full items-center gap-2 rounded-lg border border-border-subtle bg-canvas px-2 py-1.5 text-left hover:border-border-strong",
+              "aa-press flex w-full items-center gap-2 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-left hover:border-border-strong",
               collapsed && "justify-center px-0",
             )}
           >
@@ -223,7 +180,7 @@ function RailBody({
               </>
             ) : null}
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" className="w-56">
+          <DropdownMenuContent side="bottom" align="start" className="w-56">
             <DropdownMenuLabel>Switch treasury workspace</DropdownMenuLabel>
             <DropdownMenuSeparator />
             {workspaces.map((ws) => {
@@ -252,6 +209,62 @@ function RailBody({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      {/* Grouped Navigation */}
+      <nav
+        aria-label="Primary navigation"
+        className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4"
+      >
+        {NAV_SECTIONS.map((section) => (
+          <div key={section.id} className="space-y-1">
+            {!collapsed ? (
+              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-text-muted">
+                {section.label}
+              </p>
+            ) : null}
+            {section.items.map((item) => {
+              const Icon = item.icon;
+              const active = isNavActive(pathname, item);
+              const badgeCount = item.badgeKey ? counts[item.badgeKey] : 0;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onNavigate}
+                  title={collapsed ? item.label : undefined}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "aa-press flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:min-h-8",
+                    active
+                      ? "bg-accent-subtle text-accent-text"
+                      : "text-text-secondary hover:bg-surface hover:text-text-primary",
+                    collapsed && "justify-center px-0",
+                  )}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {!collapsed ? (
+                    <>
+                      <span className="truncate">{item.label}</span>
+                      {badgeCount > 0 ? (
+                        <span
+                          className={cn(
+                            "ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums",
+                            item.badgeKey === "openExceptionsCount"
+                              ? "bg-danger-bg text-danger-text"
+                              : "bg-warning-bg text-warning-text",
+                          )}
+                        >
+                          {badgeCount}
+                        </span>
+                      ) : null}
+                    </>
+                  ) : null}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
+      </nav>
     </div>
   );
 }
@@ -270,7 +283,7 @@ export function SidebarRail({
       <aside
         data-testid="sidebar-rail"
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden border-r border-border-subtle bg-surface md:block",
+          "fixed inset-y-0 left-0 z-30 hidden border-r border-border-subtle bg-muted md:block",
           collapsed ? "w-16" : "w-[240px]",
         )}
       >

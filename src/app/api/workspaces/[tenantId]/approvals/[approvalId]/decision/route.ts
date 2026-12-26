@@ -3,12 +3,14 @@ import { getBatchPort } from "@/db";
 import { requireTenantActor } from "@/modules/auth-rbac";
 import {
   AppError,
+  assertValidMutationRequest,
   getCorrelationId,
   handleRouteError,
   jsonOk,
   readJsonBody,
 } from "@/modules/core-runtime";
 import {
+  computeApprovalPayloadHash,
   decideApproval,
   type ApprovalRequestRow,
   type ApprovalSubjectPayload,
@@ -93,6 +95,7 @@ export async function POST(
 ) {
   const correlationId = getCorrelationId(request);
   try {
+    assertValidMutationRequest(request);
     const { tenantId, approvalId } = await context.params;
     const actor = await requireTenantActor(request, tenantId);
     if (!uuidSchema.safeParse(approvalId).success) {
@@ -100,13 +103,26 @@ export async function POST(
     }
 
     const rawBody = await readJsonBody(request);
+    const batch = getBatchPort();
     const updated = await decideApproval({
-      batch: getBatchPort(),
+      batch,
       actor,
       approvalId,
       rawBody,
       correlationId,
       loadLiveSubjectPayload,
+      loadLiveSubjectHash: async (row) => {
+        if (row.subject_type === "transfer") {
+          const tr = await batch.queryFirst<{ payload_hash: string }>(
+            `SELECT "payload_hash" FROM "transfers" WHERE "id" = ? AND "tenant_id" = ? LIMIT 1`,
+            [row.subject_id, row.tenant_id],
+          );
+          return tr?.payload_hash ?? null;
+        }
+        const livePayload = await loadLiveSubjectPayload(row);
+        if (!livePayload) return null;
+        return computeApprovalPayloadHash(livePayload);
+      },
     });
     return jsonOk(updated, correlationId);
   } catch (err) {

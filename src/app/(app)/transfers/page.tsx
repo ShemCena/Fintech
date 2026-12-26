@@ -48,13 +48,31 @@ interface TransferDto {
 
 interface TransferEventDto {
   id: string;
-  fromStatus: string | null;
-  toStatus: string;
-  aggregateVersion: number;
-  actorType: string;
-  actorId: string | null;
-  reason: string | null;
-  occurredAtMs: number;
+  fromStatus?: string | null;
+  from_status?: string | null;
+  toStatus?: string;
+  to_status?: string;
+  aggregateVersion?: number;
+  aggregate_version?: number;
+  actorType?: string;
+  actor_type?: string;
+  actorId?: string | null;
+  actor_id?: string | null;
+  reason?: string | null;
+  occurredAtMs?: number;
+  occurred_at?: number;
+}
+
+const CURRENCY_EXPONENTS: Record<string, number> = {
+  USD: 2,
+  EUR: 2,
+  GBP: 2,
+  JPY: 0,
+  KWD: 3,
+};
+
+function getCurrencyExponent(currency: string): number {
+  return CURRENCY_EXPONENTS[currency.toUpperCase()] ?? 2;
 }
 
 interface WalletOption {
@@ -92,13 +110,15 @@ function decimalToMinorString(input: string, exponent: number): string | null {
 }
 
 export default function TransfersPage() {
-  const { tenantId, refreshCounts, refreshKey, bumpRefresh } = useWorkspace();
+  const { tenantId, role, refreshCounts, refreshKey, bumpRefresh } = useWorkspace();
   const { toast } = useToast();
+  const canMutate = role !== "VIEWER";
 
   const [items, setItems] = useState<TransferDto[]>([]);
   const [wallets, setWallets] = useState<WalletOption[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [cursorStack, setCursorStack] = useState<Array<string | null>>([null]);
   const [pageIdx, setPageIdx] = useState(0);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -120,7 +140,7 @@ export default function TransfersPage() {
     "tok_settle_async_sandbox",
   );
   const [amountInput, setAmountInput] = useState("2500.00");
-  const [currency, setCurrency] = useState<"USD" | "EUR" | "GBP">("USD");
+  const [currency, setCurrency] = useState<"USD" | "EUR" | "GBP" | "JPY" | "KWD">("USD");
   const [memo, setMemo] = useState("");
   const [idemKey, setIdemKey] = useState(() =>
     typeof crypto !== "undefined" ? crypto.randomUUID() : "tr-init-key",
@@ -130,35 +150,63 @@ export default function TransfersPage() {
 
   const currentCursor = cursorStack[pageIdx] ?? null;
 
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 200);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const openNew = sp.get("new") === "1" && canMutate;
+    const walletParam = sp.get("wallet");
+    const highlightParam = sp.get("highlight");
+    if (!openNew && !walletParam && !highlightParam) return;
+    const timer = window.setTimeout(() => {
+      if (openNew) setCreateOpen(true);
+      if (walletParam) setSourceWalletId(walletParam);
+      if (highlightParam) setSearch(highlightParam);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [canMutate]);
+
   const loadList = useCallback(async () => {
+    const controller = new AbortController();
     setLoading(true);
     setError(null);
     try {
       const params = new URLSearchParams({ limit: "25" });
       if (statusFilter) params.set("status", statusFilter);
+      if (debouncedSearch) params.set("q", debouncedSearch);
       if (currentCursor) params.set("cursor", currentCursor);
       const [trRes, wRes] = await Promise.all([
         fetchJson<{ data: { items: TransferDto[]; nextCursor: string | null } }>(
           `/api/workspaces/${tenantId}/transfers?${params.toString()}`,
+          { signal: controller.signal },
         ),
         fetchJson<{ data: { items: WalletOption[] } }>(
           `/api/workspaces/${tenantId}/wallets`,
+          { signal: controller.signal },
         ),
       ]);
       setItems(trRes.data.items);
       setNextCursor(trRes.data.nextCursor);
       setWallets(wRes.data.items);
-      if (!sourceWalletId && wRes.data.items[0]) {
-        setSourceWalletId(wRes.data.items[0].id);
-      }
+      setSourceWalletId((prev) => {
+        const matching = wRes.data.items.filter((w) => w.currency === currency);
+        if (prev && matching.some((w) => w.id === prev)) return prev;
+        return matching[0]?.id ?? "";
+      });
     } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
       setError(
         err instanceof Error ? err.message : "Could not load transfers.",
       );
     } finally {
       setLoading(false);
     }
-  }, [currentCursor, sourceWalletId, statusFilter, tenantId]);
+    return () => controller.abort();
+  }, [currency, currentCursor, debouncedSearch, statusFilter, tenantId]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -185,9 +233,12 @@ export default function TransfersPage() {
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     setCreateErr(null);
-    const amountMinor = decimalToMinorString(amountInput, 2);
+    const exponent = getCurrencyExponent(currency);
+    const amountMinor = decimalToMinorString(amountInput, exponent);
     if (!amountMinor) {
-      setCreateErr("Enter a valid positive decimal amount (max 2 decimals).");
+      setCreateErr(
+        `Enter a valid positive decimal amount (max ${exponent} decimal${exponent === 1 ? "" : "s"} for ${currency}).`,
+      );
       return;
     }
     setSubmitting(true);
@@ -271,10 +322,10 @@ export default function TransfersPage() {
   }, [items, search]);
 
   return (
-    <div className="space-y-5">
+    <div className="max-w-[1600px] space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-text-primary">
+          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
             Transfers & Payouts
           </h1>
           <p className="mt-0.5 text-xs text-text-secondary">
@@ -294,19 +345,21 @@ export default function TransfersPage() {
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={wallets.length === 0}
-            onClick={() => {
-              setCreateErr(null);
-              setIdemKey(crypto.randomUUID());
-              setCreateOpen(true);
-            }}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            New Transfer
-          </Button>
+          {canMutate ? (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={wallets.length === 0}
+              onClick={() => {
+                setCreateErr(null);
+                setIdemKey(crypto.randomUUID());
+                setCreateOpen(true);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New Transfer
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -383,8 +436,15 @@ export default function TransfersPage() {
                 filtered.map((tr) => (
                   <tr
                     key={tr.id}
+                    tabIndex={0}
                     onClick={() => void openDetail(tr)}
-                    className="cursor-pointer transition-colors hover:bg-surface-hover"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        void openDetail(tr);
+                      }
+                    }}
+                    className="cursor-pointer transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
                   >
                     <td className="px-4 py-3">
                       <p className="font-medium text-text-primary">
@@ -444,10 +504,11 @@ export default function TransfersPage() {
           <form onSubmit={handleCreate} className="mt-3 space-y-2.5">
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-text-secondary">
+                <label htmlFor="tr-kind" className="block text-xs font-medium text-text-secondary">
                   Kind
                 </label>
                 <select
+                  id="tr-kind"
                   value={kind}
                   onChange={(e) =>
                     setKind(e.target.value as "internal" | "external_payout")
@@ -459,26 +520,34 @@ export default function TransfersPage() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-text-secondary">
+                <label htmlFor="tr-currency" className="block text-xs font-medium text-text-secondary">
                   Currency
                 </label>
                 <select
+                  id="tr-currency"
                   value={currency}
-                  onChange={(e) =>
-                    setCurrency(e.target.value as "USD" | "EUR" | "GBP")
-                  }
+                  onChange={(e) => {
+                    const nextCcy = e.target.value as "USD" | "EUR" | "GBP" | "JPY" | "KWD";
+                    setCurrency(nextCcy);
+                    const matching = wallets.filter((w) => w.currency === nextCcy);
+                    setSourceWalletId(matching[0]?.id ?? "");
+                    setDestWalletId("");
+                  }}
                   className={INPUT_CLASS}
                 >
                   <option value="USD">USD</option>
                   <option value="EUR">EUR</option>
                   <option value="GBP">GBP</option>
+                  <option value="JPY">JPY</option>
+                  <option value="KWD">KWD</option>
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-text-secondary">
+                <label htmlFor="tr-source" className="block text-xs font-medium text-text-secondary">
                   Source wallet
                 </label>
                 <select
+                  id="tr-source"
                   value={sourceWalletId}
                   onChange={(e) => setSourceWalletId(e.target.value)}
                   className={cn(INPUT_CLASS, "font-mono")}
@@ -502,10 +571,11 @@ export default function TransfersPage() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-text-secondary">
+                <label htmlFor="tr-amount" className="block text-xs font-medium text-text-secondary">
                   Amount ({currency})
                 </label>
                 <input
+                  id="tr-amount"
                   type="text"
                   inputMode="decimal"
                   required
@@ -630,7 +700,7 @@ export default function TransfersPage() {
           ) : undefined
         }
         footer={
-          selected ? (
+          selected && canMutate ? (
             <div className="flex flex-wrap justify-end gap-2">
               {selected.status === "draft" ? (
                 <Button
@@ -730,22 +800,28 @@ export default function TransfersPage() {
                 </p>
               ) : (
                 <ol className="space-y-1.5 border-l border-border-subtle pl-3">
-                  {events.map((ev) => (
-                    <li key={ev.id} className="space-y-0.5">
-                      <div className="flex items-center gap-1.5">
-                        <Badge variant={badgeVariantForStatus(ev.toStatus)}>
-                          {ev.toStatus.replace(/_/g, " ")}
-                        </Badge>
-                        <span className="font-mono text-[10px] text-text-muted">
-                          v{ev.aggregateVersion}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-text-secondary">
-                        {ev.reason || ev.actorType} ·{" "}
-                        {formatTimestampShort(ev.occurredAtMs)}
-                      </p>
-                    </li>
-                  ))}
+                  {events.map((ev) => {
+                    const toStatus = ev.toStatus ?? ev.to_status ?? "unknown";
+                    const version = ev.aggregateVersion ?? ev.aggregate_version ?? 0;
+                    const actorType = ev.actorType ?? ev.actor_type ?? "system";
+                    const occurredAt = ev.occurredAtMs ?? ev.occurred_at ?? 0;
+                    return (
+                      <li key={ev.id} className="space-y-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <Badge variant={badgeVariantForStatus(toStatus)}>
+                            {toStatus.replace(/_/g, " ")}
+                          </Badge>
+                          <span className="font-mono text-[10px] text-text-muted">
+                            v{version}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-text-secondary">
+                          {ev.reason || actorType} ·{" "}
+                          {formatTimestampShort(occurredAt)}
+                        </p>
+                      </li>
+                    );
+                  })}
                 </ol>
               )}
             </div>

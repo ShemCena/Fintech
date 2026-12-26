@@ -746,6 +746,22 @@ export async function runSandboxSeed(batch: DbBatchPort): Promise<void> {
       createdAtMs: SEED_NOW_MS,
     });
     await batch.executeBatch([
+      buildCreateApprovalRequestStatement({
+        id: IDS.approvalPending,
+        tenantId: IDS.tenantAcme,
+        subjectType: "transfer",
+        subjectId: IDS.trPending,
+        subjectVersion: 1,
+        payloadHash: pendingHash,
+        currency: "USD",
+        amountMinor: 1_500_000n,
+        minorUnitExponent: 2,
+        makerUserId: IDS.userFinance,
+        reason: "ABOVE_APPROVAL_THRESHOLD",
+        policyVersion: "flat-v1",
+        ttlSeconds: 86_400 * 30,
+        nowMs: Date.now(),
+      }),
       {
         sql: `INSERT INTO "transfers" (
                 "id","tenant_id","kind","status","source_wallet_id",
@@ -775,22 +791,6 @@ export async function runSandboxSeed(batch: DbBatchPort): Promise<void> {
               ) VALUES ('evt-seed-tr-pending-1', ?, ?, NULL, 'pending_approval', 1, 'user', ?, 'Above $10,000 approval threshold', NULL, 'seed-tr-pending', ?)`,
         params: [IDS.tenantAcme, IDS.trPending, IDS.userFinance, SEED_NOW_MS],
       },
-      buildCreateApprovalRequestStatement({
-        id: IDS.approvalPending,
-        tenantId: IDS.tenantAcme,
-        subjectType: "transfer",
-        subjectId: IDS.trPending,
-        subjectVersion: 1,
-        payloadHash: pendingHash,
-        currency: "USD",
-        amountMinor: 1_500_000n,
-        minorUnitExponent: 2,
-        makerUserId: IDS.userFinance,
-        reason: "ABOVE_APPROVAL_THRESHOLD",
-        policyVersion: "flat-v1",
-        ttlSeconds: 86_400 * 30,
-        nowMs: Date.now(),
-      }),
       auditStmt,
     ]);
   }

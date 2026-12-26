@@ -83,6 +83,7 @@ export async function dispatchPendingOutboxBatch(params: {
         method: "POST",
         headers: {
           "content-type": "application/json; charset=utf-8",
+          "x-endpoint-id": endpoint.id,
           "x-webhook-id": row.id,
           "idempotency-key": row.id,
           "x-correlation-id": row.correlation_id,

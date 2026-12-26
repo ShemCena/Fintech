@@ -98,6 +98,10 @@ export async function listTransfersCursor(
   params: {
     tenantId: string;
     status?: TransferStatus;
+    kind?: TransferKind;
+    currency?: CurrencyCode;
+    accountId?: string;
+    q?: string;
     limit: number;
     cursorCreatedAt?: number;
     cursorId?: string;
@@ -110,6 +114,34 @@ export async function listTransfersCursor(
   if (params.status) {
     where.push(`"status" = ?`);
     args.push(params.status);
+  }
+  if (params.kind) {
+    where.push(`"kind" = ?`);
+    args.push(params.kind);
+  }
+  if (params.currency) {
+    where.push(`"currency" = ?`);
+    args.push(params.currency.toUpperCase());
+  }
+  if (params.accountId) {
+    where.push(
+      `("source_wallet_id" IN (SELECT "id" FROM "wallets" WHERE "tenant_id" = ? AND "fintech_account_id" = ?)
+        OR "destination_wallet_id" IN (SELECT "id" FROM "wallets" WHERE "tenant_id" = ? AND "fintech_account_id" = ?))`,
+    );
+    args.push(params.tenantId, params.accountId, params.tenantId, params.accountId);
+  }
+  if (params.q && params.q.trim().length > 0) {
+    const escaped = params.q.trim().replace(/[\\%_]/g, "\\$&");
+    const like = `%${escaped}%`;
+    where.push(
+      `("id" LIKE ? ESCAPE '\\'
+        OR COALESCE("memo", '') LIKE ? ESCAPE '\\'
+        OR COALESCE("external_beneficiary_ref", '') LIKE ? ESCAPE '\\'
+        OR COALESCE("provider_transfer_ref", '') LIKE ? ESCAPE '\\'
+        OR "status" LIKE ? ESCAPE '\\'
+        OR "currency" LIKE ? ESCAPE '\\')`,
+    );
+    args.push(like, like, like, like, like, like);
   }
   if (params.cursorCreatedAt !== undefined && params.cursorId) {
     where.push(`("created_at" < ? OR ("created_at" = ? AND "id" < ?))`);

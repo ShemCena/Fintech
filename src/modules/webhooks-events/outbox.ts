@@ -31,11 +31,13 @@ export async function listOutboxPage(params: {
   batch: DbBatchPort;
   tenantId: string;
   status?: OutboxStatus;
+  q?: string;
   page: PageParams;
 }): Promise<{ items: OutboxRow[]; nextCursor: string | null }> {
   const rows = await listOutboxRows(params.batch, {
     tenantId: params.tenantId,
     status: params.status,
+    q: params.q,
     limit: params.page.limit,
     cursor: params.page.cursor,
   });

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getBatchPort } from "@/db";
 import { requirePermission, requireTenantActor } from "@/modules/auth-rbac";
 import {
+  assertValidMutationRequest,
   getCorrelationId,
   handleRouteError,
   jsonOk,
@@ -14,6 +15,7 @@ export async function POST(
 ) {
   const correlationId = getCorrelationId(req);
   try {
+    assertValidMutationRequest(req, { requireJsonContentType: false });
     const { tenantId, eventId } = await ctx.params;
     const batch = getBatchPort();
     const actor = await requireTenantActor(req, tenantId);

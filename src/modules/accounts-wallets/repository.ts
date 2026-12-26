@@ -139,31 +139,43 @@ export async function listAccounts(
   tenantId: string,
   limit = 50,
   cursor?: { ts: number; id: string } | null,
+  filters?: { q?: string; status?: FintechAccountStatus; kycStatus?: AccountKycStatus },
 ): Promise<FintechAccountRecord[]> {
   const capped = Math.min(Math.max(limit, 1), 100) + 1;
-  if (cursor) {
-    const rows = await batch.queryAll<RawAccountRow>(
-      `SELECT "id", "tenant_id", "crm_tenant_id", "crm_company_id", "crm_deal_id",
-              "display_name", "status", "kyc_status", "kyc_tier",
-              "aggregate_version", "created_at", "updated_at"
-       FROM "fintech_accounts"
-       WHERE "tenant_id" = ?
-         AND ("created_at" < ? OR ("created_at" = ? AND "id" < ?))
-       ORDER BY "created_at" DESC, "id" DESC
-       LIMIT ?`,
-      [tenantId, cursor.ts, cursor.ts, cursor.id, capped],
-    );
-    return rows.map(mapAccount);
+  const clauses: string[] = [`"tenant_id" = ?`];
+  const args: (string | number)[] = [tenantId];
+
+  if (filters?.status) {
+    clauses.push(`"status" = ?`);
+    args.push(filters.status);
   }
+  if (filters?.kycStatus) {
+    clauses.push(`"kyc_status" = ?`);
+    args.push(filters.kycStatus);
+  }
+  if (filters?.q && filters.q.trim().length > 0) {
+    const escaped = filters.q.trim().replace(/[\\%_]/g, "\\$&");
+    const like = `%${escaped}%`;
+    clauses.push(
+      `("display_name" LIKE ? ESCAPE '\\' OR "id" LIKE ? ESCAPE '\\' OR COALESCE("crm_company_id",'') LIKE ? ESCAPE '\\')`,
+    );
+    args.push(like, like, like);
+  }
+  if (cursor) {
+    clauses.push(`("created_at" < ? OR ("created_at" = ? AND "id" < ?))`);
+    args.push(cursor.ts, cursor.ts, cursor.id);
+  }
+  args.push(capped);
+
   const rows = await batch.queryAll<RawAccountRow>(
     `SELECT "id", "tenant_id", "crm_tenant_id", "crm_company_id", "crm_deal_id",
             "display_name", "status", "kyc_status", "kyc_tier",
             "aggregate_version", "created_at", "updated_at"
      FROM "fintech_accounts"
-     WHERE "tenant_id" = ?
+     WHERE ${clauses.join(" AND ")}
      ORDER BY "created_at" DESC, "id" DESC
      LIMIT ?`,
-    [tenantId, capped],
+    args,
   );
   return rows.map(mapAccount);
 }

@@ -36,6 +36,11 @@ async function seedLedger(fixture: ParityDriverFixture, fundMinor = 10000n) {
       sql: `INSERT INTO user (id, name, email) VALUES (?, 'Finance', 'finance@acme.test')`,
       params: [USER_ID],
     },
+    {
+      sql: `INSERT INTO tenant_transfer_limits (id, tenant_id, currency, per_tx_limit_minor, daily_limit_minor, approval_threshold_minor, updated_by_user_id)
+            VALUES (?, ?, 'USD', 100000, 500000, 10000, ?)`,
+      params: [randomUUID(), TENANT_ID, USER_ID],
+    },
   ]);
 
   const cash = await ensureSystemAccount(fixture.port, {

@@ -82,13 +82,20 @@ export const transitionKybSchema = z.strictObject({
     ])
     .nullable()
     .optional(),
+  rationale: z.string().trim().max(500).optional(),
+  docsVerified: z.boolean().optional(),
+  uboVerified: z.boolean().optional(),
+  sanctionsChecked: z.boolean().optional(),
+  sanctionsHit: z.boolean().optional(),
+  sanctionsDualControlConfirmed: z.boolean().optional(),
 });
 
+// Compliance invariant: `submitted` MUST enter `under_review` before `approved`.
 const ALLOWED_KYB_TRANSITIONS: Record<KybAppStatus, ReadonlySet<KybAppStatus>> = {
   draft: new Set(["submitted"]),
-  submitted: new Set(["under_review", "approved", "action_required", "rejected"]),
+  submitted: new Set(["under_review", "action_required", "rejected"]),
   under_review: new Set(["approved", "action_required", "rejected"]),
-  action_required: new Set(["submitted", "rejected"]),
+  action_required: new Set(["submitted", "under_review", "rejected"]),
   approved: new Set(["action_required"]),
   rejected: new Set([]),
 };
@@ -357,7 +364,37 @@ export async function transitionKybApplication(params: {
   if (!ALLOWED_KYB_TRANSITIONS[current.status].has(params.input.status)) {
     throw new AppError(
       "INVALID_TRANSITION",
-      `Cannot transition KYB application from '${current.status}' to '${params.input.status}'.`,
+      `Cannot transition KYB application from '${current.status}' to '${params.input.status}'. Applications must move to 'under_review' before approval.`,
+    );
+  }
+
+  // Enforce compliance rationale & sanctions dual-control on terminal/action decisions.
+  const needsRationale =
+    params.input.status === "approved" ||
+    params.input.status === "rejected" ||
+    params.input.status === "action_required";
+  if (needsRationale) {
+    const rationale = params.input.rationale?.trim() ?? "";
+    if (rationale.length < 10) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "A decision rationale (at least 10 characters) is required for KYB approve/reject/action_required transitions.",
+      );
+    }
+  }
+  const hasSanctionsFlag =
+    Boolean(params.input.sanctionsHit) ||
+    params.input.reasonCode === "sanctions_hit_review" ||
+    current.reasonCode === "sanctions_hit_review";
+  if (
+    params.input.status === "approved" &&
+    hasSanctionsFlag &&
+    !params.input.sanctionsDualControlConfirmed
+  ) {
+    throw new AppError(
+      "APPROVAL_REQUIRED",
+      "SANCTIONS_DUAL_CONTROL_REQUIRED: Approving a KYB case with a sanctions hit requires dual-control confirmation.",
+      { status: 409 },
     );
   }
 
@@ -400,6 +437,11 @@ export async function transitionKybApplication(params: {
       status: params.input.status,
       tier: nextTier,
       reasonCode: nextReason,
+      ...(params.input.rationale ? { rationale: params.input.rationale.trim() } : {}),
+      ...(params.input.docsVerified !== undefined ? { docsVerified: params.input.docsVerified } : {}),
+      ...(params.input.uboVerified !== undefined ? { uboVerified: params.input.uboVerified } : {}),
+      ...(params.input.sanctionsChecked !== undefined ? { sanctionsChecked: params.input.sanctionsChecked } : {}),
+      ...(hasSanctionsFlag ? { sanctionsDualControlRequired: true, sanctionsDualControlConfirmed: Boolean(params.input.sanctionsDualControlConfirmed) } : {}),
     },
     correlationId: params.correlationId,
     createdAtMs: nowMs,
@@ -451,12 +493,15 @@ export async function listKybPage(params: {
   batch: DbBatchPort;
   tenantId: string;
   page: PageParams;
+  q?: string;
+  status?: KybAppStatus;
 }): Promise<{ items: KybApplicationRecord[]; nextCursor: string | null }> {
   const rows = await listKybApplications(
     params.batch,
     params.tenantId,
     params.page.limit,
     params.page.cursor,
+    { q: params.q, status: params.status },
   );
   const hasMore = rows.length > params.page.limit;
   const slice = hasMore ? rows.slice(0, params.page.limit) : rows;

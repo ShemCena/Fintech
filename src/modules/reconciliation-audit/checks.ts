@@ -11,7 +11,19 @@ import type { DetectedExceptionDraft } from "./repository";
  */
 export interface SettlementSource {
   readonly providerName: string;
+  readonly simulated?: boolean;
   listSettlements(sinceIso: string, untilIso: string): Promise<SettlementRecordDTO[]>;
+}
+
+function parseSafeMinorBigInt(raw: string | null | undefined): bigint | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!/^-?(0|[1-9][0-9]{0,18})$/.test(trimmed)) return null;
+  try {
+    return BigInt(trimmed);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -173,21 +185,23 @@ export async function runL2ProjectionChecks(
     });
   }
 
-  // L2b: Active holds sum vs wallet:*:held balance projection
+  // L2b: Active holds sum vs wallet:*:held balance projection.
+  // LEFT JOIN from ledger_accounts so a non-zero :held balance with 0 active holds is caught!
   const holdDrift = await port.queryAll<{
     account_id: string;
     currency: CurrencyCode;
     actual_minor: number;
     expected_minor: number;
   }>(
-    `SELECT h."held_account_id" AS account_id,
-            h."currency",
+    `SELECT a."id" AS account_id,
+            a."currency",
             b."balance_minor" AS actual_minor,
-            COALESCE(SUM(h."amount_minor"), 0) AS expected_minor
-     FROM "ledger_holds" h
-     JOIN "ledger_account_balances" b ON b."account_id" = h."held_account_id"
-     WHERE h."tenant_id" = ? AND h."status" = 'active'
-     GROUP BY h."held_account_id", h."currency", b."balance_minor"
+            COALESCE(SUM(CASE WHEN h."status" = 'active' THEN h."amount_minor" ELSE 0 END), 0) AS expected_minor
+     FROM "ledger_accounts" a
+     JOIN "ledger_account_balances" b ON b."account_id" = a."id"
+     LEFT JOIN "ledger_holds" h ON h."held_account_id" = a."id" AND h."tenant_id" = a."tenant_id"
+     WHERE a."tenant_id" = ? AND a."code" LIKE 'wallet:%:held'
+     GROUP BY a."id", a."currency", b."balance_minor"
      HAVING actual_minor != expected_minor`,
     [tenantId],
   );
@@ -272,20 +286,43 @@ export async function runL3ExternalChecks(
      WHERE "tenant_id" = ?
        AND "kind" = 'external_payout'
        AND "status" IN ('processing','cancellation_pending','settled','failed')
-       AND "updated_at" >= ? AND "updated_at" <= ?`,
+       AND COALESCE("settled_at", "updated_at") >= ?
+       AND COALESCE("settled_at", "updated_at") <= ?`,
     [tenantId, params.windowStartMs, params.windowEndMs],
   );
 
-  const byProviderRef = new Map(
-    internalRows
-      .filter((r) => Boolean(r.provider_transfer_ref))
-      .map((r) => [r.provider_transfer_ref!, r]),
-  );
+  const byProviderRef = new Map<string, (typeof internalRows)[number]>();
+  for (const row of internalRows) {
+    if (row.provider_transfer_ref && row.provider_transfer_ref.trim().length > 0) {
+      byProviderRef.set(row.provider_transfer_ref, row);
+    }
+  }
   const matchedRefs = new Set<string>();
+  const isSimulated = params.source.simulated ?? params.source.providerName === "mock_payout";
 
   for (const ext of externalLines) {
-    const internal = byProviderRef.get(ext.providerPayoutRef);
-    const extAmount = BigInt(ext.amountMinor);
+    const extRef = (ext.providerPayoutRef ?? "").trim();
+    const extSettlementRef = (ext.providerSettlementRef ?? "").trim();
+    const extAmount = parseSafeMinorBigInt(ext.amountMinor);
+    if (extAmount === null) {
+      exceptions.push({
+        level: "L3_external",
+        code: "EXTERNAL_AMOUNT_MISMATCH",
+        severity: "critical",
+        entityType: "external_settlement",
+        entityId: extSettlementRef || extRef || "invalid_external_row",
+        currency: ext.currency,
+        details: {
+          providerName: params.source.providerName,
+          simulated: isSimulated,
+          reason: "invalid_external_amount_minor",
+          rawAmount: String(ext.amountMinor ?? ""),
+        },
+      });
+      continue;
+    }
+
+    const internal = extRef ? byProviderRef.get(extRef) : undefined;
 
     if (!internal) {
       exceptions.push({
@@ -293,20 +330,21 @@ export async function runL3ExternalChecks(
         code: "EXTERNAL_MISSING_INTERNAL",
         severity: "critical",
         entityType: "external_settlement",
-        entityId: ext.providerSettlementRef || ext.providerPayoutRef,
+        entityId: extSettlementRef || extRef || "missing_ref",
         currency: ext.currency,
         expectedMinor: extAmount,
         actualMinor: 0n,
         deltaMinor: -extAmount,
         details: {
           providerName: params.source.providerName,
-          providerPayoutRef: ext.providerPayoutRef,
+          providerPayoutRef: extRef || null,
+          simulated: isSimulated,
         },
       });
       continue;
     }
 
-    matchedRefs.add(ext.providerPayoutRef);
+    matchedRefs.add(extRef);
     const intAmount = fromDbInt(internal.amount_minor, "amount_minor");
 
     if (ext.currency !== internal.currency || extAmount !== intAmount) {
@@ -322,8 +360,9 @@ export async function runL3ExternalChecks(
         deltaMinor: intAmount - extAmount,
         details: {
           providerName: params.source.providerName,
-          providerSettlementRef: ext.providerSettlementRef,
+          providerSettlementRef: extSettlementRef || null,
           externalCurrency: ext.currency,
+          simulated: isSimulated,
         },
       });
     } else if (internal.status !== "settled") {
@@ -340,7 +379,8 @@ export async function runL3ExternalChecks(
         details: {
           internalStatus: internal.status,
           externalStatus: "settled",
-          providerSettlementRef: ext.providerSettlementRef,
+          providerSettlementRef: extSettlementRef || null,
+          simulated: isSimulated,
         },
       });
     }
@@ -349,8 +389,7 @@ export async function runL3ExternalChecks(
   for (const row of internalRows) {
     if (
       row.status === "settled" &&
-      row.provider_transfer_ref &&
-      !matchedRefs.has(row.provider_transfer_ref)
+      (!row.provider_transfer_ref || !matchedRefs.has(row.provider_transfer_ref))
     ) {
       const amt = fromDbInt(row.amount_minor, "amount_minor");
       exceptions.push({
@@ -366,6 +405,8 @@ export async function runL3ExternalChecks(
         details: {
           providerName: params.source.providerName,
           providerTransferRef: row.provider_transfer_ref,
+          simulated: isSimulated,
+          ...(row.provider_transfer_ref ? {} : { reason: "missing_provider_transfer_ref" }),
         },
       });
     }

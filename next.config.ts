@@ -21,6 +21,23 @@ const baseSecurityHeaders = [
   },
 ];
 
+const htmlCsp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join("; ");
+
+const htmlSecurityHeaders = [
+  { key: "Content-Security-Policy", value: htmlCsp },
+];
+
 const apiSecurityHeaders = [
   {
     key: "Content-Security-Policy",
@@ -36,6 +53,10 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: baseSecurityHeaders,
+      },
+      {
+        source: "/((?!api(?:/|$)).*)",
+        headers: htmlSecurityHeaders,
       },
       {
         source: "/api/:path*",

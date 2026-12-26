@@ -89,6 +89,7 @@ export async function listOutboxRows(
   params: {
     tenantId: string;
     status?: OutboxStatus;
+    q?: string;
     limit: number;
     cursor?: { ts: number; id: string } | null;
   },
@@ -98,6 +99,14 @@ export async function listOutboxRows(
   if (params.status) {
     clauses.push(`"status" = ?`);
     args.push(params.status);
+  }
+  if (params.q && params.q.trim().length > 0) {
+    const escaped = params.q.trim().replace(/[\\%_]/g, "\\$&");
+    const like = `%${escaped}%`;
+    clauses.push(
+      `("id" LIKE ? ESCAPE '\\' OR "event_type" LIKE ? ESCAPE '\\' OR "aggregate_id" LIKE ? ESCAPE '\\' OR COALESCE("last_error_code",'') LIKE ? ESCAPE '\\')`,
+    );
+    args.push(like, like, like, like);
   }
   if (params.cursor) {
     clauses.push(`("created_at" < ? OR ("created_at" = ? AND "id" < ?))`);

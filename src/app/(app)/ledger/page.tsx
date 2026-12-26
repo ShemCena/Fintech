@@ -84,13 +84,23 @@ function shortId(id: string): string {
 }
 
 export default function LedgerPage() {
-  const { tenantId, refreshKey, refreshCounts } = useWorkspace();
+  const { tenantId, role, refreshKey, refreshCounts } = useWorkspace();
   const { toast } = useToast();
+  const canReverse = role !== "VIEWER";
 
   const [view, setView] = useState<LedgerView>("journals");
   const [items, setItems] = useState<LedgerJournalItem[]>([]);
   const [accounts, setAccounts] = useState<LedgerAccountItem[]>([]);
   const [entries, setEntries] = useState<LedgerEntryItem[]>([]);
+  const [accountsLoaded, setAccountsLoaded] = useState(false);
+  const [entriesLoaded, setEntriesLoaded] = useState(false);
+  const [selectedDetail, setSelectedDetail] = useState<{
+    entries?: LedgerEntryItem[];
+    seal?: { entryCount?: number; totalDebitMinor?: string; totalCreditMinor?: string } | null;
+    reversedByJournalId?: string | null;
+    approvalQueued?: boolean;
+  } | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [cursorState, setCursorState] = useState<{
     scope: string;
     stack: (string | null)[];
@@ -185,16 +195,62 @@ export default function LedgerPage() {
     )
       .then((res) => {
         if (cancelled) return;
-        if (view === "accounts") setAccounts(res.data.items as LedgerAccountItem[]);
-        else setEntries(res.data.items as LedgerEntryItem[]);
+        if (view === "accounts") {
+          setAccounts(res.data.items as LedgerAccountItem[]);
+          setAccountsLoaded(true);
+        } else {
+          setEntries(res.data.items as LedgerEntryItem[]);
+          setEntriesLoaded(true);
+        }
       })
       .catch(() => {
-        // Error banner handled gently via refresh button.
+        if (cancelled) return;
+        if (view === "accounts") setAccountsLoaded(true);
+        else setEntriesLoaded(true);
       });
     return () => {
       cancelled = true;
     };
   }, [refreshKey, tenantId, view]);
+
+  const openJournalDetail = (journal: LedgerJournalItem) => {
+    setSelected(journal);
+    setSelectedDetail(null);
+    setDetailLoading(true);
+    fetchJson<{
+      data: {
+        entries?: LedgerEntryItem[];
+        seal?: { expectedEntryCount?: number; entryCount?: number; totalDebitMinor?: string; totalCreditMinor?: string } | null;
+        reversalStatus?: {
+          isReversed?: boolean;
+          reversedByJournalId?: string | null;
+          approvalQueued?: boolean;
+        };
+        reversedByJournalId?: string | null;
+        approvalQueued?: boolean;
+      };
+    }>(`/api/workspaces/${tenantId}/ledger/journals/${journal.id}`)
+      .then((res) => {
+        setSelectedDetail({
+          entries: res.data.entries,
+          seal: res.data.seal
+            ? {
+                entryCount: res.data.seal.expectedEntryCount ?? res.data.seal.entryCount,
+                totalDebitMinor: res.data.seal.totalDebitMinor,
+                totalCreditMinor: res.data.seal.totalCreditMinor,
+              }
+            : null,
+          reversedByJournalId:
+            res.data.reversalStatus?.reversedByJournalId ?? res.data.reversedByJournalId ?? null,
+          approvalQueued:
+            res.data.reversalStatus?.approvalQueued ?? res.data.approvalQueued ?? false,
+        });
+      })
+      .catch(() => {
+        setSelectedDetail(null);
+      })
+      .finally(() => setDetailLoading(false));
+  };
 
   const openReverseModal = (journal: LedgerJournalItem) => {
     setReverseTarget(journal);
@@ -248,10 +304,10 @@ export default function LedgerPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-[1600px] space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-text-primary">
+          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
             Immutable Double-Entry Ledger
           </h1>
           <p className="mt-0.5 text-xs text-text-secondary">
@@ -319,8 +375,14 @@ export default function LedgerPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle">
-                {accounts.length === 0 ? (
+                {!accountsLoaded ? (
                   <TableRowsSkeleton rows={5} columns={6} label="Loading ledger accounts" />
+                ) : accounts.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-10 text-center text-text-secondary">
+                      No ledger accounts recorded in this workspace yet.
+                    </td>
+                  </tr>
                 ) : (
                   accounts.map((a) => (
                     <tr key={a.id} className="hover:bg-muted/60">
@@ -360,8 +422,14 @@ export default function LedgerPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle">
-                {entries.length === 0 ? (
+                {!entriesLoaded ? (
                   <TableRowsSkeleton rows={6} columns={6} label="Loading ledger entries" />
+                ) : entries.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-10 text-center text-text-secondary">
+                      No ledger entries posted in this workspace yet.
+                    </td>
+                  </tr>
                 ) : (
                   entries.map((e) => (
                     <tr key={e.id} className="hover:bg-muted/60">
@@ -418,8 +486,15 @@ export default function LedgerPage() {
                 items.map((j) => (
                   <tr
                     key={j.id}
-                    onClick={() => setSelected(j)}
-                    className="cursor-pointer transition-colors hover:bg-muted/70"
+                    tabIndex={0}
+                    onClick={() => openJournalDetail(j)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        openJournalDetail(j);
+                      }
+                    }}
+                    className="cursor-pointer transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-ring"
                   >
                     <td className="px-4 py-2.5">
                       <CopyId value={j.id} label="journal ID" truncate={12} className="-ml-1.5" />
@@ -481,12 +556,18 @@ export default function LedgerPage() {
           ) : null
         }
         footer={
-          selected && selected.journal_type !== "reversal" ? (
+          selected && selected.journal_type !== "reversal" && canReverse ? (
             <div className="flex items-center justify-end gap-2">
-              <Button variant="danger" size="sm" onClick={() => openReverseModal(selected)}>
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                Post Compensating Reversal
-              </Button>
+              {selectedDetail?.reversedByJournalId ? (
+                <Badge variant="warning">Already reversed</Badge>
+              ) : selectedDetail?.approvalQueued ? (
+                <Badge variant="warning">Reversal queued for approval</Badge>
+              ) : (
+                <Button variant="danger" size="sm" onClick={() => openReverseModal(selected)}>
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Post Compensating Reversal
+                </Button>
+              )}
             </div>
           ) : null
         }
@@ -540,6 +621,46 @@ export default function LedgerPage() {
                 </div>
               ) : null}
             </dl>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-text-muted">
+                  Debit / Credit Entry Legs
+                </h3>
+                {selectedDetail?.seal ? (
+                  <Badge variant="success">
+                    Sealed · {selectedDetail.seal.entryCount ?? 0} legs
+                  </Badge>
+                ) : null}
+              </div>
+              {detailLoading ? (
+                <p className="text-[11px] text-text-muted">Loading journal entry legs…</p>
+              ) : selectedDetail?.entries && selectedDetail.entries.length > 0 ? (
+                <div className="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-subtle">
+                  {selectedDetail.entries.map((leg) => (
+                    <div key={leg.id} className="flex items-center justify-between gap-2 bg-canvas px-3 py-2">
+                      <div className="min-w-0">
+                        <p className="truncate font-mono text-[11px] text-text-primary">
+                          {leg.accountCode}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Badge variant={leg.direction === "debit" ? "accent" : "success"}>
+                          {leg.direction}
+                        </Badge>
+                        <span className="font-semibold text-text-primary tabular-nums">
+                          {formatMinorUnits(leg.amountMinor, leg.currency, leg.minorUnitExponent)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-text-muted">
+                  Entry legs unavailable for this journal.
+                </p>
+              )}
+            </div>
 
             <div className="rounded-lg border border-border-subtle bg-success-bg px-3 py-2 text-[11px] text-success-text">
               Immutability guard active: SQLite triggers forbid UPDATE/DELETE on journal headers, entries, and seals.

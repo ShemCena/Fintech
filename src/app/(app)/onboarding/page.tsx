@@ -47,8 +47,9 @@ const STATUS_FILTERS = [
 ] as const;
 
 export default function OnboardingPage() {
-  const { tenantId, refreshKey, refreshCounts } = useWorkspace();
+  const { tenantId, role, refreshKey, refreshCounts } = useWorkspace();
   const { toast } = useToast();
+  const canMutate = role !== "VIEWER";
 
   const [items, setItems] = useState<KybApplicationItem[]>([]);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
@@ -221,6 +222,15 @@ export default function OnboardingPage() {
           status,
           tier: status === "approved" ? "verified" : app.tier,
           reasonCode,
+          rationale:
+            status === "approved"
+              ? "Verified legal entity, UBO declaration, and sandbox screening checks."
+              : status === "action_required"
+                ? "Additional formation documents requested before approving KYB case."
+                : "Entity did not meet sandbox KYB eligibility criteria.",
+          docsVerified: status === "approved",
+          uboVerified: status === "approved",
+          sanctionsChecked: true,
         }),
       });
       toast({
@@ -242,10 +252,10 @@ export default function OnboardingPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-[1600px] space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-text-primary">
+          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
             KYB Onboarding
           </h1>
           <p className="mt-0.5 text-xs text-text-secondary">
@@ -262,10 +272,12 @@ export default function OnboardingPage() {
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Refresh
           </Button>
-          <Button variant="primary" size="sm" onClick={handleOpenCreate}>
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            New KYB Application
-          </Button>
+          {canMutate ? (
+            <Button variant="primary" size="sm" onClick={handleOpenCreate}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              New KYB Application
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -363,9 +375,30 @@ export default function OnboardingPage() {
                         )}
                       </td>
                       <td className="px-4 py-2.5 text-right">
-                        {!isTerminal ? (
+                        {!isTerminal && canMutate ? (
                           <div className="inline-flex items-center gap-1">
-                            {app.status !== "approved" && app.status !== "draft" ? (
+                            {app.status === "submitted" ? (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                disabled={busyId === app.id}
+                                onClick={() =>
+                                  void fetchJson(`/api/workspaces/${tenantId}/kyb/${app.id}`, {
+                                    method: "PATCH",
+                                    body: JSON.stringify({ status: "under_review", tier: app.tier, reasonCode: "none" }),
+                                  }).then(() => loadData(currentCursor)).catch((err: unknown) => {
+                                    toast({
+                                      title: "Transition failed",
+                                      description: err instanceof Error ? err.message : "Could not move to under review.",
+                                      variant: "error",
+                                    });
+                                  })
+                                }
+                              >
+                                Start Review
+                              </Button>
+                            ) : null}
+                            {app.status === "under_review" || app.status === "action_required" ? (
                               <Button
                                 variant="secondary"
                                 size="sm"

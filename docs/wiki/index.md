@@ -5,6 +5,7 @@
 ## Decisions & Governance
 - [decisions.md](decisions.md) — Dated architecture, security, ledger, and CRM-integration baseline decisions (`FD-001`–`FD-006`, `2026-12-25`).
 - [architecture.md](architecture.md) — Dated `2026-12-25` record of the 12-module one-way DAG, D1 `batch()`-only port, automated guards, F0–F3 status, and F4 live-money gate.
+- [CRM_FINTECH_18_AGENT_AUDIT_REPORT.md](../CRM_FINTECH_18_AGENT_AUDIT_REPORT.md) — `2026-12-26` 18-agent user testing, UI/motion, security, ledger, D1 portability & live QA audit (`16` P0s, roadmap).
 
 ## Phase 1 Technical Specifications (`docs/specs/` — authored `2026-12-25`)
 ### Architecture, Contracts & CRM Seam (`@fintech-architect`)

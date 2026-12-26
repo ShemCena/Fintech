@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   type ReactNode,
 } from "react";
@@ -21,6 +22,9 @@ interface SheetContextValue {
 
 const SheetContext = createContext<SheetContextValue | null>(null);
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function Sheet({
   open,
   onOpenChange,
@@ -32,8 +36,12 @@ export function Sheet({
 }) {
   const titleId = useId();
   const descId = useId();
+  const value = useMemo(
+    () => ({ open, onOpenChange, titleId, descId }),
+    [open, onOpenChange, titleId, descId],
+  );
   return (
-    <SheetContext.Provider value={{ open, onOpenChange, titleId, descId }}>
+    <SheetContext.Provider value={value}>
       {children}
     </SheetContext.Provider>
   );
@@ -54,16 +62,47 @@ export function SheetContent({
 }) {
   const ctx = useContext(SheetContext);
   const contentRef = useRef<HTMLDivElement>(null);
+  const open = Boolean(ctx?.open);
+  const onOpenChangeRef = useRef(ctx?.onOpenChange);
 
   useEffect(() => {
-    if (!ctx?.open) return;
+    onOpenChangeRef.current = ctx?.onOpenChange;
+  }, [ctx?.onOpenChange]);
+
+  useEffect(() => {
+    if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
-    contentRef.current?.focus();
+    const node = contentRef.current;
+    const firstFocusable = node?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+    if (firstFocusable) {
+      firstFocusable.focus();
+    } else {
+      node?.focus();
+    }
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        ctx.onOpenChange(false);
+        onOpenChangeRef.current?.(false);
+        return;
+      }
+      if (event.key === "Tab" && node) {
+        const focusables = Array.from(
+          node.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+        );
+        if (focusables.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === node)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     document.addEventListener("keydown", onKeyDown);
@@ -71,7 +110,7 @@ export function SheetContent({
       document.removeEventListener("keydown", onKeyDown);
       previous?.focus?.();
     };
-  }, [ctx]);
+  }, [open]);
 
   if (!ctx?.open || typeof document === "undefined") {
     return null;
@@ -80,7 +119,7 @@ export function SheetContent({
   return createPortal(
     <>
       <div
-        className="aa-overlay fixed inset-0 z-50 bg-overlay-backdrop backdrop-blur-[1px]"
+        className="aa-overlay fixed inset-0 z-50 bg-overlay-backdrop"
         aria-hidden="true"
         onClick={() => ctx.onOpenChange(false)}
       />
@@ -94,7 +133,7 @@ export function SheetContent({
         data-side={side}
         data-testid={testId}
         className={cn(
-          "aa-sheet fixed inset-y-0 z-50 flex w-full flex-col border-border-subtle bg-surface text-text-primary focus:outline-none",
+          "aa-sheet fixed inset-y-0 z-50 flex w-full flex-col border-border-subtle bg-surface text-text-primary shadow-xl focus:outline-none",
           side === "left"
             ? "left-0 max-w-64 border-r"
             : "right-0 max-w-[480px] border-l",

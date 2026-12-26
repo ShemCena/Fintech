@@ -146,17 +146,27 @@ export function CommandPalette({
       for (const a of results.accounts) {
         out.push({
           id: `acc-${a.id}`,
-          group: "Records",
+          group: "Accounts",
           label: a.displayName,
-          subtitle: `Account · ${a.status}`,
+          subtitle: a.status,
           href: a.href,
+          icon: Building2,
+        });
+      }
+      for (const w of results.wallets) {
+        out.push({
+          id: `wal-${w.id}`,
+          group: "Wallets",
+          label: `${w.currency} Wallet`,
+          subtitle: `${w.id.slice(0, 8)} · ${w.status}`,
+          href: w.href,
           icon: Building2,
         });
       }
       for (const t of results.transfers) {
         out.push({
           id: `tr-${t.id}`,
-          group: "Records",
+          group: "Transfers",
           label: t.memo || `${t.kind} transfer`,
           subtitle: `${formatMinorUnits(t.amountMinor, t.currency)} · ${t.status}`,
           href: t.href,
@@ -166,9 +176,9 @@ export function CommandPalette({
       for (const j of results.journals) {
         out.push({
           id: `jrn-${j.id}`,
-          group: "Records",
+          group: "Journals",
           label: j.description,
-          subtitle: `Journal · ${j.journalType}`,
+          subtitle: j.journalType,
           href: j.href,
           icon: BookOpen,
         });
@@ -176,9 +186,9 @@ export function CommandPalette({
       for (const k of results.kyb) {
         out.push({
           id: `kyb-${k.id}`,
-          group: "Records",
+          group: "KYB Cases",
           label: k.legalName,
-          subtitle: `KYB · ${k.status}`,
+          subtitle: k.status,
           href: k.href,
           icon: ShieldCheck,
         });

@@ -37,6 +37,8 @@ export async function loadTenantOverview(
     recentJournals,
     crmAccounts,
     syncHealth,
+    liquidityHistoryRows,
+    transferHistoryRows,
   ] = await Promise.all([
     batch.queryAll<{
       id: string;
@@ -242,6 +244,40 @@ export async function loadTenantOverview(
       [tenantId],
     ),
     getSyncHealthSummary(batch, tenantId),
+    batch.queryAll<{
+      day: string;
+      currency: string;
+      net_minor: number;
+    }>(
+      `SELECT strftime('%Y-%m-%d', j."posted_at" / 1000, 'unixepoch') AS "day",
+              e."currency",
+              SUM(CASE WHEN e."direction" = 'credit' THEN e."amount_minor" ELSE -e."amount_minor" END) AS "net_minor"
+       FROM "ledger_entries" e
+       INNER JOIN "ledger_journals" j ON j."id" = e."journal_id"
+       INNER JOIN "ledger_accounts" a ON a."id" = e."account_id"
+       WHERE e."tenant_id" = ? AND a."code" LIKE 'wallet:%'
+       GROUP BY "day", e."currency"
+       ORDER BY "day" ASC, e."currency" ASC
+       LIMIT 180`,
+      [tenantId],
+    ),
+    batch.queryAll<{
+      day: string;
+      currency: string;
+      cnt: number;
+      volume_minor: number;
+    }>(
+      `SELECT strftime('%Y-%m-%d', "created_at" / 1000, 'unixepoch') AS "day",
+              "currency",
+              COUNT(*) AS "cnt",
+              COALESCE(SUM("amount_minor"), 0) AS "volume_minor"
+       FROM "transfers"
+       WHERE "tenant_id" = ?
+       GROUP BY "day", "currency"
+       ORDER BY "day" ASC, "currency" ASC
+       LIMIT 180`,
+      [tenantId],
+    ),
   ]);
 
   // Aggregate multi-currency liquidity using bigint only (zero floats).
@@ -280,7 +316,32 @@ export async function loadTenantOverview(
   const openExceptionsCount = openExcCountRow?.cnt ?? 0;
   const unsealedJournalsCount = unsealedRow?.cnt ?? 0;
 
+  // Build honest cumulative liquidity buckets per currency from real ledger entries.
+  const runningByCcy = new Map<string, bigint>();
+  const liquidityByDay = liquidityHistoryRows.map((row) => {
+    const net = fromDbInt(row.net_minor, "net_minor");
+    const next = (runningByCcy.get(row.currency) ?? 0n) + net;
+    runningByCcy.set(row.currency, next);
+    return {
+      date: row.day,
+      currency: row.currency,
+      netMinor: net.toString(),
+      cumulativeMinor: next.toString(),
+    };
+  });
+
+  const transfersByDay = transferHistoryRows.map((row) => ({
+    date: row.day,
+    currency: row.currency,
+    count: row.cnt,
+    volumeMinor: fromDbInt(row.volume_minor, "volume_minor").toString(),
+  }));
+
   return {
+    history: {
+      liquidityByDay,
+      transfersByDay,
+    },
     kpis: {
       liquidityByCurrency,
       inFlightCount,

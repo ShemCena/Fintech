@@ -37,7 +37,20 @@ interface ApprovalDto {
   amountMinor: string;
   minorUnitExponent: number;
   makerUserId: string;
+  makerName?: string | null;
+  makerEmail?: string | null;
   checkerUserId: string | null;
+  checkerName?: string | null;
+  checkerEmail?: string | null;
+  counterparty?: string | null;
+  rail?: string | null;
+  isMaker?: boolean;
+  journalLegsPreview?: Array<{
+    direction: string;
+    accountLabel: string;
+    amountMinor: string;
+    currency: string;
+  }>;
   reason: string;
   decisionNote: string | null;
   policyVersion: string;
@@ -61,9 +74,10 @@ const INPUT_CLASS =
   "block h-10 w-full rounded-lg border border-border-subtle bg-canvas px-3 text-xs text-text-primary focus:border-accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:h-9";
 
 export default function ApprovalsPage() {
-  const { tenantId, role, refreshCounts, refreshKey, bumpRefresh } =
+  const { tenantId, user, role, refreshCounts, refreshKey, bumpRefresh } =
     useWorkspace();
   const { toast } = useToast();
+  const canDecide = role !== "VIEWER";
 
   const [approvals, setApprovals] = useState<ApprovalDto[]>([]);
   const [limits, setLimits] = useState<LimitDto[]>([]);
@@ -192,10 +206,10 @@ export default function ApprovalsPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="max-w-[1600px] space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-text-primary">
+          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
             Approvals & Transfer Limits
           </h1>
           <p className="mt-0.5 text-xs text-text-secondary">
@@ -271,7 +285,9 @@ export default function ApprovalsPage() {
           </div>
         ) : (
           <div className="divide-y divide-border-subtle">
-            {approvals.map((item) => (
+            {approvals.map((item) => {
+              const isSelfMaker = item.isMaker ?? item.makerUserId === user.id;
+              return (
               <div
                 key={item.id}
                 className="flex flex-wrap items-start justify-between gap-3 p-4 hover:bg-surface-hover"
@@ -292,12 +308,63 @@ export default function ApprovalsPage() {
                     <Badge variant="neutral" className="text-[10px]">
                       {item.policyVersion}
                     </Badge>
+                    {isSelfMaker && item.status === "pending" ? (
+                      <Badge variant="warning" className="text-[10px]">
+                        Your request · Dual control required
+                      </Badge>
+                    ) : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-text-secondary">
                     <span>{item.subjectType.replace(/_/g, " ")}</span>
+                    {item.counterparty ? (
+                      <>
+                        <span>·</span>
+                        <span className="font-medium text-text-primary">{item.counterparty}</span>
+                      </>
+                    ) : null}
+                    {item.rail ? (
+                      <>
+                        <span>·</span>
+                        <Badge variant="neutral" className="text-[10px]">{item.rail}</Badge>
+                      </>
+                    ) : null}
                     <span>·</span>
                     <CopyId value={item.subjectId} label="subject ID" truncate={14} />
+                    <span>· Maker:</span>
+                    {item.makerName ? (
+                      <span className="font-medium text-text-primary">{item.makerName}</span>
+                    ) : (
+                      <CopyId value={item.makerUserId} label="maker user ID" truncate={10} className="text-[10px]" />
+                    )}
+                    {item.checkerUserId ? (
+                      <>
+                        <span>· Checker:</span>
+                        {item.checkerName ? (
+                          <span className="font-medium text-text-primary">{item.checkerName}</span>
+                        ) : (
+                          <CopyId value={item.checkerUserId} label="checker user ID" truncate={10} className="text-[10px]" />
+                        )}
+                      </>
+                    ) : null}
                   </div>
+                  {item.journalLegsPreview && item.journalLegsPreview.length > 0 ? (
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {item.journalLegsPreview.map((leg, i) => (
+                        <span
+                          key={`${item.id}-leg-${i}`}
+                          className="inline-flex items-center gap-1 rounded border border-border-subtle bg-canvas px-1.5 py-0.5 text-[10px] text-text-secondary tabular-nums"
+                        >
+                          <span className={leg.direction === "debit" ? "font-semibold text-accent-text" : "font-semibold text-success-text"}>
+                            {leg.direction.toUpperCase()}
+                          </span>
+                          <span>{leg.accountLabel}</span>
+                          <span className="font-medium text-text-primary">
+                            {formatMinorUnits(leg.amountMinor, leg.currency, item.minorUnitExponent)}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-text-muted">
                     <span>Rule: <strong className="font-medium text-text-secondary">{item.reason}</strong></span>
                     <span>·</span>
@@ -305,13 +372,20 @@ export default function ApprovalsPage() {
                     <CopyId value={item.payloadHash} label="payloadHash" truncate={12} className="text-[10px]" />
                     <span>· Expires {formatTimestampShort(item.expiresAtMs)}</span>
                   </div>
+                  {item.decisionNote ? (
+                    <p className="text-[11px] text-text-secondary">
+                      Decision note: <span className="text-text-primary">{item.decisionNote}</span>
+                    </p>
+                  ) : null}
                 </div>
 
-                {item.status === "pending" ? (
+                {item.status === "pending" && canDecide ? (
                   <div className="flex items-center gap-2">
                     <Button
                       variant="secondary"
                       size="sm"
+                      disabled={isSelfMaker}
+                      title={isSelfMaker ? "Maker cannot reject their own request" : undefined}
                       onClick={() => {
                         setDecisionErr(null);
                         setDecisionNote("");
@@ -325,6 +399,8 @@ export default function ApprovalsPage() {
                     <Button
                       variant="primary"
                       size="sm"
+                      disabled={isSelfMaker}
+                      title={isSelfMaker ? "Segregation of Duties: maker cannot self-approve" : undefined}
                       onClick={() => {
                         setDecisionErr(null);
                         setDecisionNote("");
@@ -337,7 +413,8 @@ export default function ApprovalsPage() {
                   </div>
                 ) : null}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
         <PaginationBar
@@ -364,7 +441,7 @@ export default function ApprovalsPage() {
               Static Transfer Limits
             </h2>
             <p className="text-[11px] text-text-muted">
-              Integer minor-unit caps per currency (`tenant_transfer_limits`).
+              Integer minor-unit caps per currency.
             </p>
           </div>
           <Badge variant="accent">flat-v1</Badge>

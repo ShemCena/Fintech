@@ -9,12 +9,14 @@ import {
   requireTenantActor,
 } from "@/modules/auth-rbac";
 import {
+  assertValidMutationRequest,
   getCorrelationId,
   getEnv,
   handleRouteError,
   jsonOk,
   readJsonBody,
 } from "@/modules/core-runtime";
+import { buildCreateApprovalRequestStatement } from "@/modules/risk-and-approvals";
 import {
   transitionTransfer,
   type TransferAction,
@@ -70,6 +72,7 @@ export async function POST(
 ) {
   const correlationId = getCorrelationId(req);
   try {
+    assertValidMutationRequest(req);
     const { tenantId, transferId } = await ctx.params;
     const batch = getBatchPort();
     const actor = await requireTenantActor(req, tenantId);
@@ -111,6 +114,41 @@ export async function POST(
         : undefined,
       provider: provider,
     });
+
+    // Ensure a pending approval_requests row exists when routed through the HTTP API.
+    if (input.action === "route_approval" && updated.status === "pending_approval") {
+      const existingPending = await batch.queryFirst<{ id: string }>(
+        `SELECT "id" FROM "approval_requests"
+         WHERE "tenant_id" = ? AND "subject_type" = 'transfer' AND "subject_id" = ? AND "status" = 'pending'
+         LIMIT 1`,
+        [tenantId, updated.id],
+      );
+      if (!existingPending) {
+        const approvalId = crypto.randomUUID();
+        const nowMs = Date.now();
+        await batch.executeBatch([
+          buildCreateApprovalRequestStatement({
+            id: approvalId,
+            tenantId,
+            subjectType: "transfer",
+            subjectId: updated.id,
+            subjectVersion: updated.version,
+            payloadHash: updated.payload_hash,
+            currency: updated.currency,
+            amountMinor: fromDbInt(updated.amount_minor, "amount_minor"),
+            minorUnitExponent: updated.minor_unit_exponent,
+            makerUserId: updated.maker_user_id,
+            reason: input.reason ?? "ABOVE_APPROVAL_THRESHOLD",
+            nowMs,
+          }),
+          {
+            sql: `UPDATE "transfers" SET "approval_id" = ?, "updated_at" = ? WHERE "id" = ? AND "tenant_id" = ?`,
+            params: [approvalId, nowMs, updated.id, tenantId],
+          },
+        ]);
+        updated.approval_id = approvalId;
+      }
+    }
 
     return jsonOk(
       {

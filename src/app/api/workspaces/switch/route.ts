@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getBatchPort } from "@/db";
 import { requireTenantActor } from "@/modules/auth-rbac";
 import {
+  assertValidMutationRequest,
   getCorrelationId,
   getEnv,
   handleRouteError,
@@ -18,6 +19,7 @@ const switchSchema = z.strictObject({
 export async function POST(req: NextRequest) {
   const correlationId = getCorrelationId(req);
   try {
+    assertValidMutationRequest(req);
     const input = switchSchema.parse(await readJsonBody(req));
     // Verifies authenticated session + active membership; returns 404 cross-tenant.
     const actor = await requireTenantActor(req, input.tenantId);

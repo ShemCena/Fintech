@@ -1,6 +1,7 @@
 import { getBatchPort } from "@/db";
 import { requireTenantActor } from "@/modules/auth-rbac";
 import {
+  assertValidMutationRequest,
   getCorrelationId,
   handleRouteError,
   jsonOk,
@@ -29,6 +30,7 @@ async function handleUpsert(
 ) {
   const correlationId = getCorrelationId(request);
   try {
+    assertValidMutationRequest(request);
     const { tenantId } = await context.params;
     const actor = await requireTenantActor(request, tenantId);
     const rawBody = await readJsonBody(request);

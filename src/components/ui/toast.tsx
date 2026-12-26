@@ -113,7 +113,7 @@ function ToastItem({
         }
       }}
       className={cn(
-        "aa-toast pointer-events-auto relative flex w-full max-w-sm items-start gap-2.5 overflow-hidden rounded-lg border bg-elevated px-3.5 py-3 text-text-primary",
+        "aa-toast pointer-events-auto relative flex w-full max-w-sm items-start gap-2.5 overflow-hidden rounded-lg border bg-elevated px-3.5 py-3 text-text-primary shadow-lg",
         borderClass,
       )}
     >
@@ -135,7 +135,7 @@ function ToastItem({
             type="button"
             disabled={undoPending}
             onClick={handleUndo}
-            className="aa-press mt-2 inline-flex cursor-pointer items-center gap-1 rounded-md border border-border-subtle bg-muted px-2 py-1 text-[11px] font-medium text-text-primary hover:bg-surface-hover disabled:opacity-50"
+            className="aa-press mt-2 inline-flex cursor-pointer items-center gap-1 rounded-md border border-border-subtle bg-muted px-2 py-0.5 text-[11px] font-medium text-text-primary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
           >
             <RotateCcw className="h-3 w-3" aria-hidden="true" />
             {item.undo.label ?? "Undo"}
@@ -146,18 +146,20 @@ function ToastItem({
         type="button"
         aria-label="Dismiss notification"
         onClick={() => onDismiss(item.id)}
-        className="aa-press aa-press-icon rounded p-0.5 text-text-muted hover:text-text-primary"
+        className="aa-press aa-press-icon -mr-1 -mt-0.5 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-text-muted hover:bg-muted hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
       >
         <X className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
-      <div
-        aria-hidden="true"
-        style={{ "--aa-toast-duration": `${item.durationMs}ms` } as CSSProperties}
-        className={cn(
-          "aa-toast-progress absolute right-0 bottom-0 left-0 h-0.5",
-          progressClass,
-        )}
-      />
+      {item.durationMs > 0 ? (
+        <div
+          aria-hidden="true"
+          style={{ "--aa-toast-duration": `${item.durationMs}ms` } as CSSProperties}
+          className={cn(
+            "aa-toast-progress absolute right-0 bottom-0 left-0 h-0.5",
+            progressClass,
+          )}
+        />
+      ) : null}
     </div>
   );
 }
@@ -165,12 +167,18 @@ function ToastItem({
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastRecord[]>([]);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const exitTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const removeNow = useCallback((id: string) => {
     const timer = timersRef.current.get(id);
     if (timer) {
       clearTimeout(timer);
       timersRef.current.delete(id);
+    }
+    const exitTimer = exitTimersRef.current.get(id);
+    if (exitTimer) {
+      clearTimeout(exitTimer);
+      exitTimersRef.current.delete(id);
     }
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
@@ -182,7 +190,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           item.id === id ? { ...item, state: "closing" } : item,
         ),
       );
-      setTimeout(() => removeNow(id), 220);
+      if (!exitTimersRef.current.has(id)) {
+        const exitTimer = setTimeout(() => removeNow(id), 220);
+        exitTimersRef.current.set(id, exitTimer);
+      }
     },
     [removeNow],
   );
@@ -199,8 +210,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         state: "open",
       };
       setToasts((prev) => [...prev.slice(-(MAX_VISIBLE_TOASTS - 1)), record]);
-      const timer = setTimeout(() => dismiss(id), durationMs);
-      timersRef.current.set(id, timer);
+      if (durationMs > 0) {
+        const timer = setTimeout(() => dismiss(id), durationMs);
+        timersRef.current.set(id, timer);
+      }
       return id;
     },
     [dismiss],
@@ -208,11 +221,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const timers = timersRef.current;
+    const exitTimers = exitTimersRef.current;
     return () => {
       for (const timer of timers.values()) {
         clearTimeout(timer);
       }
       timers.clear();
+      for (const exitTimer of exitTimers.values()) {
+        clearTimeout(exitTimer);
+      }
+      exitTimers.clear();
     };
   }, []);
 
@@ -224,7 +242,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-label="Notifications"
-        className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-full max-w-sm flex-col gap-2"
+        className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2"
       >
         {toasts.map((item) => (
           <ToastItem

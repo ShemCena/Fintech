@@ -341,12 +341,23 @@ export async function listAccountsPage(params: {
   batch: DbBatchPort;
   tenantId: string;
   page: PageParams;
+  q?: string;
+  status?: FintechAccountStatus;
+  kycStatus?:
+    | "not_started"
+    | "draft"
+    | "submitted"
+    | "under_review"
+    | "approved"
+    | "action_required"
+    | "rejected";
 }): Promise<{ items: FintechAccountDto[]; nextCursor: string | null }> {
   const rows = await listAccounts(
     params.batch,
     params.tenantId,
     params.page.limit,
     params.page.cursor,
+    { q: params.q, status: params.status, kycStatus: params.kycStatus },
   );
   const hasMore = rows.length > params.page.limit;
   const slice = hasMore ? rows.slice(0, params.page.limit) : rows;

@@ -65,10 +65,14 @@ function formatTs(ms: number): string {
 
 // Single-page Settings & Integration Ops — zero section tab toggles (matching CRM Settings).
 export default function SettingsPage() {
-  const { tenantId, refreshKey, refreshCounts, bumpRefresh } = useWorkspace();
+  const { tenantId, role, refreshKey, refreshCounts, bumpRefresh } = useWorkspace();
   const { toast } = useToast();
+  const canMutate = role !== "VIEWER";
 
   const [outbox, setOutbox] = useState<OutboxRow[]>([]);
+  const [outboxFilter, setOutboxFilter] = useState<string>("");
+  const [outboxSearch, setOutboxSearch] = useState<string>("");
+  const [outboxPage, setOutboxPage] = useState(0);
   const [health, setHealth] = useState<SyncHealth | null>(null);
   const [endpoints, setEndpoints] = useState<WebhookEndpointSafe[]>([]);
   const [auditItems, setAuditItems] = useState<AuditRow[]>([]);
@@ -129,7 +133,7 @@ export default function SettingsPage() {
       const dealId = crypto.randomUUID();
       const companyId = crypto.randomUUID();
       const res = await fetchJson<{
-        data: { accountId: string; kybApplicationId: string };
+        data: { accountId?: string; account?: { id?: string }; kybApplicationId?: string };
       }>(`/api/workspaces/${tenantId}/webhooks/demo-crm-won`, {
         method: "POST",
         body: JSON.stringify({
@@ -141,9 +145,12 @@ export default function SettingsPage() {
           currency: "USD",
         }),
       });
+      const createdAccountId = res.data.accountId ?? res.data.account?.id ?? "";
       toast({
         title: "Simulated CRM Deal Won",
-        description: `Created account ${res.data.accountId.slice(0, 8)}… and queued outbox event.`,
+        description: createdAccountId
+          ? `Created account ${createdAccountId.slice(0, 8)}… and queued outbox event.`
+          : "Created account and queued outbox event.",
         variant: "success",
       });
       bumpRefresh();
@@ -185,11 +192,30 @@ export default function SettingsPage() {
     }
   };
 
+  const filteredOutbox = outbox.filter((row) => {
+    if (outboxFilter && row.status !== outboxFilter) return false;
+    if (outboxSearch.trim()) {
+      const q = outboxSearch.trim().toLowerCase();
+      return (
+        row.event_type.toLowerCase().includes(q) ||
+        row.id.toLowerCase().includes(q) ||
+        row.aggregate_type.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+  const outboxPageSize = 10;
+  const outboxSlice = filteredOutbox.slice(
+    outboxPage * outboxPageSize,
+    (outboxPage + 1) * outboxPageSize,
+  );
+  const outboxHasNext = (outboxPage + 1) * outboxPageSize < filteredOutbox.length;
+
   return (
     <div className="max-w-[1600px] space-y-5">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold tracking-tight text-text-primary">
+          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
             Settings & Integration Ops
           </h1>
           <p className="mt-0.5 text-xs text-text-secondary">
@@ -206,18 +232,20 @@ export default function SettingsPage() {
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
             Refresh
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={simulating}
-            onClick={() => void handleSimulateCrmDeal()}
-          >
-            <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-            {simulating ? "Simulating…" : "Simulate CRM Deal Won"}
-            <Badge variant="warning" className="ml-0.5 px-1.5 py-0 text-[9px] uppercase">
-              Sim
-            </Badge>
-          </Button>
+          {canMutate ? (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={simulating}
+              onClick={() => void handleSimulateCrmDeal()}
+            >
+              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+              {simulating ? "Simulating…" : "Simulate CRM Deal Won"}
+              <Badge variant="warning" className="ml-0.5 px-1.5 py-0 text-[9px] uppercase">
+                Sim
+              </Badge>
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -241,6 +269,34 @@ export default function SettingsPage() {
               DLQ: <strong className="text-text-primary">{health?.dlqCount ?? 0}</strong>
             </span>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter outbox by status"
+              value={outboxFilter}
+              onChange={(e) => {
+                setOutboxFilter(e.target.value);
+                setOutboxPage(0);
+              }}
+              className="h-8 rounded-lg border border-border-subtle bg-canvas px-2 text-xs text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            >
+              <option value="">All statuses</option>
+              <option value="pending">pending</option>
+              <option value="delivered">delivered</option>
+              <option value="retry_scheduled">retry_scheduled</option>
+              <option value="dlq">dlq</option>
+            </select>
+            <input
+              type="text"
+              aria-label="Search outbox events"
+              value={outboxSearch}
+              onChange={(e) => {
+                setOutboxSearch(e.target.value);
+                setOutboxPage(0);
+              }}
+              placeholder="Filter event type or ID…"
+              className="h-8 w-44 rounded-lg border border-border-subtle bg-canvas px-2.5 text-xs text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            />
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] border-collapse text-left text-xs">
@@ -257,14 +313,14 @@ export default function SettingsPage() {
             <tbody className="divide-y divide-border-subtle">
               {loading && outbox.length === 0 ? (
                 <TableRowsSkeleton rows={3} columns={6} label="Loading outbox events" />
-              ) : outbox.length === 0 ? (
+              ) : outboxSlice.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-6 text-center text-text-secondary">
-                    No outbox events queued yet.
+                    No outbox events match this filter.
                   </td>
                 </tr>
               ) : (
-                outbox.map((ev) => (
+                outboxSlice.map((ev) => (
                   <tr key={ev.id} className="hover:bg-muted/50">
                     <td className="px-4 py-2.5">
                       <CopyId value={ev.id} label="event ID" truncate={14} className="-ml-1.5" />
@@ -282,7 +338,7 @@ export default function SettingsPage() {
                       {ev.last_error_code ?? "—"}
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      {ev.status === "dlq" || ev.status === "retry_scheduled" ? (
+                      {canMutate && (ev.status === "dlq" || ev.status === "retry_scheduled") ? (
                         <Button
                           variant="secondary"
                           size="sm"
@@ -302,6 +358,17 @@ export default function SettingsPage() {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          itemCount={outboxSlice.length}
+          pageIndex={outboxPage}
+          pageSize={outboxPageSize}
+          totalCount={filteredOutbox.length}
+          hasNext={outboxHasNext}
+          label="events"
+          onFirst={() => setOutboxPage(0)}
+          onPrev={() => setOutboxPage((p) => Math.max(0, p - 1))}
+          onNext={() => setOutboxPage((p) => p + 1)}
+        />
       </section>
 
       {/* 2. Webhook Endpoints & API Key Posture */}

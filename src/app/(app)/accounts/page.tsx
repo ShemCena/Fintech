@@ -53,8 +53,9 @@ const INPUT_CLASS =
   "block h-10 w-full rounded-lg border border-border-subtle bg-canvas px-3 text-xs text-text-primary focus:border-accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:h-9";
 
 export default function AccountsPage() {
-  const { tenantId, crmAppUrl, refreshKey, bumpRefresh } = useWorkspace();
+  const { tenantId, role, crmAppUrl, refreshKey, bumpRefresh } = useWorkspace();
   const { toast } = useToast();
+  const canMutate = role !== "VIEWER";
 
   const [accounts, setAccounts] = useState<AccountDto[]>([]);
   const [wallets, setWallets] = useState<WalletDto[]>([]);
@@ -140,8 +141,25 @@ export default function AccountsPage() {
   }, [loadData, refreshKey]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const openNew = sp.get("new") === "1" && canMutate;
+    const highlightId = sp.get("highlight");
+    if (!openNew && !highlightId) return;
+    const timer = window.setTimeout(() => {
+      if (openNew) setAccountOpen(true);
+      if (highlightId && accounts.length > 0) {
+        const match = accounts.find((a) => a.id === highlightId);
+        if (match) setSelected(match);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [accounts, canMutate]);
+
+  useEffect(() => {
     if (!selected) return;
     let cancelled = false;
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
       Promise.allSettled([
         fetchJson<{
@@ -157,7 +175,10 @@ export default function AccountsPage() {
               updatedAtMs: number;
             }>;
           };
-        }>(`/api/workspaces/${tenantId}/transfers?limit=15`),
+        }>(
+          `/api/workspaces/${tenantId}/transfers?accountId=${encodeURIComponent(selected.id)}&limit=15`,
+          { signal: controller.signal },
+        ),
         fetchJson<{
           data: {
             items: Array<{
@@ -168,7 +189,10 @@ export default function AccountsPage() {
               created_at?: number;
             }>;
           };
-        }>(`/api/workspaces/${tenantId}/audit?limit=10`),
+        }>(
+          `/api/workspaces/${tenantId}/audit?entityId=${encodeURIComponent(selected.id)}&limit=10`,
+          { signal: controller.signal },
+        ),
       ]).then(([trRes, auRes]) => {
         if (cancelled) return;
         if (trRes.status === "fulfilled") {
@@ -189,6 +213,7 @@ export default function AccountsPage() {
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      controller.abort();
     };
   }, [selected, tenantId]);
 
@@ -255,10 +280,10 @@ export default function AccountsPage() {
     : [];
 
   return (
-    <div className="space-y-5">
+    <div className="max-w-[1600px] space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-text-primary">
+          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
             Accounts & Wallets
           </h1>
           <p className="mt-0.5 text-xs text-text-secondary">
@@ -278,32 +303,36 @@ export default function AccountsPage() {
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={accounts.length === 0}
-            onClick={() => {
-              setWalletErr(null);
-              setWalletAccountId(selected?.id ?? accounts[0]?.id ?? "");
-              setWalletIdemKey(crypto.randomUUID());
-              setWalletOpen(true);
-            }}
-          >
-            <Wallet className="h-3.5 w-3.5" />
-            New Wallet
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              setAccountErr(null);
-              setAccountIdemKey(crypto.randomUUID());
-              setAccountOpen(true);
-            }}
-          >
-            <Plus className="h-3.5 w-3.5" />
-            New Account
-          </Button>
+          {canMutate ? (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={accounts.length === 0}
+                onClick={() => {
+                  setWalletErr(null);
+                  setWalletAccountId(selected?.id ?? accounts[0]?.id ?? "");
+                  setWalletIdemKey(crypto.randomUUID());
+                  setWalletOpen(true);
+                }}
+              >
+                <Wallet className="h-3.5 w-3.5" />
+                New Wallet
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setAccountErr(null);
+                  setAccountIdemKey(crypto.randomUUID());
+                  setAccountOpen(true);
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                New Account
+              </Button>
+            </>
+          ) : null}
         </div>
       </div>
 

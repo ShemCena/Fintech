@@ -117,25 +117,36 @@ export async function listKybApplications(
   tenantId: string,
   limit = 50,
   cursor?: { ts: number; id: string } | null,
+  filters?: { q?: string; status?: KybAppStatus },
 ): Promise<KybApplicationRecord[]> {
   const capped = Math.min(Math.max(limit, 1), 100) + 1;
-  if (cursor) {
-    const rows = await batch.queryAll<RawKybRow>(
-      `SELECT * FROM "kyb_applications"
-       WHERE "tenant_id" = ?
-         AND ("created_at" < ? OR ("created_at" = ? AND "id" < ?))
-       ORDER BY "created_at" DESC, "id" DESC
-       LIMIT ?`,
-      [tenantId, cursor.ts, cursor.ts, cursor.id, capped],
-    );
-    return rows.map(mapKyb);
+  const clauses: string[] = [`"tenant_id" = ?`];
+  const args: (string | number)[] = [tenantId];
+
+  if (filters?.status) {
+    clauses.push(`"status" = ?`);
+    args.push(filters.status);
   }
+  if (filters?.q && filters.q.trim().length > 0) {
+    const escaped = filters.q.trim().replace(/[\\%_]/g, "\\$&");
+    const like = `%${escaped}%`;
+    clauses.push(
+      `("legal_name" LIKE ? ESCAPE '\\' OR "id" LIKE ? ESCAPE '\\' OR "country_code" LIKE ? ESCAPE '\\' OR "status" LIKE ? ESCAPE '\\')`,
+    );
+    args.push(like, like, like, like);
+  }
+  if (cursor) {
+    clauses.push(`("created_at" < ? OR ("created_at" = ? AND "id" < ?))`);
+    args.push(cursor.ts, cursor.ts, cursor.id);
+  }
+  args.push(capped);
+
   const rows = await batch.queryAll<RawKybRow>(
     `SELECT * FROM "kyb_applications"
-     WHERE "tenant_id" = ?
+     WHERE ${clauses.join(" AND ")}
      ORDER BY "created_at" DESC, "id" DESC
      LIMIT ?`,
-    [tenantId, capped],
+    args,
   );
   return rows.map(mapKyb);
 }

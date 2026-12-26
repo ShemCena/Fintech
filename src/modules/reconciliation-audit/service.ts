@@ -38,6 +38,7 @@ export interface RunReconciliationResult {
   exceptionsDetected: number;
   newExceptionsCreated: number;
   dedupedExceptionsUpdated: number;
+  simulated?: boolean;
 }
 
 /**
@@ -111,6 +112,9 @@ export async function runReconciliation(
 
   let newCount = 0;
   let dedupedCount = 0;
+  // Deduplicate intra-run identical fingerprints so a batch never aborts on
+  // `recon_exc_open_fingerprint_uidx`.
+  const seenFingerprints = new Set<string>();
   for (const draft of drafts) {
     const upserted = await buildUpsertExceptionStatement(port, {
       tenantId: input.tenantId,
@@ -118,6 +122,11 @@ export async function runReconciliation(
       draft,
       nowMs: completedAt,
     });
+    if (seenFingerprints.has(upserted.fingerprint)) {
+      dedupedCount += 1;
+      continue;
+    }
+    seenFingerprints.add(upserted.fingerprint);
     statements.push(upserted.statement);
     if (upserted.isNew) {
       newCount += 1;
@@ -160,11 +169,19 @@ export async function runReconciliation(
     throw new AppError("INTERNAL_ERROR", "Failed to read reconciliation run");
   }
 
+  const isSimulated =
+    input.level === "L3_external" &&
+    Boolean(
+      input.settlementSource?.simulated ??
+        input.settlementSource?.providerName === "mock_payout",
+    );
+
   return {
     run,
     exceptionsDetected: drafts.length,
     newExceptionsCreated: newCount,
     dedupedExceptionsUpdated: dedupedCount,
+    ...(input.level === "L3_external" ? { simulated: isSimulated } : {}),
   };
 }
 
@@ -186,6 +203,7 @@ export async function listReconciliationExceptions(
     status?: ReconExceptionStatus;
     severity?: ReconSeverity;
     level?: ReconLevel;
+    q?: string;
     limit?: number;
   },
 ): Promise<ReconciliationExceptionRow[]> {
@@ -194,6 +212,7 @@ export async function listReconciliationExceptions(
     status: params.status,
     severity: params.severity,
     level: params.level,
+    q: params.q,
     limit: params.limit ?? 50,
   });
 }
@@ -239,6 +258,8 @@ export async function updateExceptionStatus(
     params.nextStatus === "resolved" || params.nextStatus === "waived";
 
   const statements: BatchableStatement[] = [
+    // Omit status filter from WHERE so `trg_re_before_update_cas` ALWAYS fires
+    // and rolls back the entire batch (including audit_logs) on concurrent resolve.
     {
       sql: `UPDATE "reconciliation_exceptions"
             SET "status" = ?,
@@ -247,7 +268,7 @@ export async function updateExceptionStatus(
                 "resolution_journal_id" = ?,
                 "resolved_by_user_id" = ?,
                 "resolved_at" = ?
-            WHERE "id" = ? AND "tenant_id" = ? AND "status" IN ('open','investigating')`,
+            WHERE "id" = ? AND "tenant_id" = ?`,
       params: [
         params.nextStatus,
         params.actorUserId,
@@ -281,7 +302,11 @@ export async function updateExceptionStatus(
   } catch (err) {
     const mapped = classifyFintechDbError(err);
     throw new AppError(
-      mapped.status >= 500 ? "INTERNAL_ERROR" : "VALIDATION_ERROR",
+      mapped.status >= 500
+        ? "INTERNAL_ERROR"
+        : mapped.code === "EXCEPTION_ALREADY_TERMINAL"
+          ? "CONFLICT"
+          : "VALIDATION_ERROR",
       `${mapped.code}: ${mapped.message}`,
       { status: mapped.status, cause: err },
     );

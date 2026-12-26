@@ -97,6 +97,7 @@ export async function listAuditFeed(params: {
   page: PageParams;
   entityType?: string;
   entityId?: string;
+  accountId?: string;
 }): Promise<{ items: AuditFeedRow[]; nextCursor: string | null }> {
   const clauses: string[] = [`"tenant_id" = ?`];
   const values: (string | number | null)[] = [params.tenantId];
@@ -108,6 +109,31 @@ export async function listAuditFeed(params: {
   if (params.entityId) {
     clauses.push(`"entity_id" = ?`);
     values.push(params.entityId);
+  }
+  if (params.accountId) {
+    clauses.push(
+      `("entity_id" = ?
+        OR "entity_id" IN (SELECT "id" FROM "wallets" WHERE "tenant_id" = ? AND "fintech_account_id" = ?)
+        OR "entity_id" IN (SELECT "id" FROM "kyb_applications" WHERE "tenant_id" = ? AND "fintech_account_id" = ?)
+        OR "entity_id" IN (
+          SELECT "id" FROM "transfers"
+          WHERE "tenant_id" = ?
+            AND ("source_wallet_id" IN (SELECT "id" FROM "wallets" WHERE "tenant_id" = ? AND "fintech_account_id" = ?)
+              OR "destination_wallet_id" IN (SELECT "id" FROM "wallets" WHERE "tenant_id" = ? AND "fintech_account_id" = ?))
+        ))`,
+    );
+    values.push(
+      params.accountId,
+      params.tenantId,
+      params.accountId,
+      params.tenantId,
+      params.accountId,
+      params.tenantId,
+      params.tenantId,
+      params.accountId,
+      params.tenantId,
+      params.accountId,
+    );
   }
 
   if (params.page.cursor) {

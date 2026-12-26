@@ -73,6 +73,12 @@ export function AppShell({
       crmAppUrl={crmAppUrl}
     >
       <ToastProvider>
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:rounded-lg focus:bg-accent-primary focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-accent-foreground focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-focus-ring"
+        >
+          Skip to content
+        </a>
         <div className="flex min-h-screen w-full overflow-x-clip bg-canvas text-text-primary">
           <SidebarRail
             collapsed={collapsed}
@@ -92,7 +98,11 @@ export function AppShell({
               onOpenMobileMenu={() => setMobileOpen(true)}
               onOpenCommandPalette={() => setCommandOpen(true)}
             />
-            <main className="min-w-0 flex-1 bg-canvas p-4 md:p-6">
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="min-w-0 flex-1 bg-canvas p-4 focus:outline-none md:p-6"
+            >
               {children}
             </main>
           </div>

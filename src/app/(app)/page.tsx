@@ -34,12 +34,14 @@ import {
 export default function TreasuryOverviewPage() {
   const {
     tenantId,
+    role,
     activeWorkspace,
     refreshCounts,
     refreshKey,
     bumpRefresh,
   } = useWorkspace();
   const { toast } = useToast();
+  const canMutate = role !== "VIEWER";
 
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -139,7 +141,6 @@ export default function TreasuryOverviewPage() {
             "Sum of posted wallet :available ledger account balances minus active holds.",
           pillText: primaryCcy ? "Live" : "Empty",
           pillVariant: primaryCcy ? "success" : "neutral",
-          sparkline: data.wallets.map((w) => Number(w.availableMinor) || 0),
           sparklineTone: "success",
           href: "/accounts",
         },
@@ -159,7 +160,6 @@ export default function TreasuryOverviewPage() {
             "Transfers currently in authorized, processing, or cancellation_pending state.",
           pillText: data.kpis.inFlightCount > 0 ? "In flight" : "Clear",
           pillVariant: data.kpis.inFlightCount > 0 ? "accent" : "neutral",
-          sparkline: data.recentTransfers.map((t) => Number(t.amountMinor) || 0),
           sparklineTone: "accent",
           href: "/transfers",
         },
@@ -179,7 +179,6 @@ export default function TreasuryOverviewPage() {
             data.kpis.pendingApprovalsCount > 0 ? "SoD Required" : "Clear",
           pillVariant:
             data.kpis.pendingApprovalsCount > 0 ? "warning" : "success",
-          sparkline: data.pendingApprovals.map((a) => Number(a.amountMinor) || 0),
           sparklineTone:
             data.kpis.pendingApprovalsCount > 0 ? "warning" : "success",
           href: "/approvals",
@@ -214,11 +213,11 @@ export default function TreasuryOverviewPage() {
     : [];
 
   return (
-    <div className="space-y-5">
+    <div className="max-w-[1600px] space-y-5">
       {/* Header — actions locked cleanly to the right side on desktop */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold tracking-tight text-text-primary">
+          <h1 className="text-xl font-semibold tracking-tight text-text-primary">
             Treasury Overview
           </h1>
           <p className="mt-0.5 text-xs text-text-secondary">
@@ -253,29 +252,33 @@ export default function TreasuryOverviewPage() {
             />
             Refresh
           </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={simulating}
-            onClick={() => void handleSimulateCrmWon()}
-          >
-            {simulating ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
-            )}
-            Simulate CRM Deal Won
-            <Badge variant="warning" className="ml-0.5 px-1.5 py-0 text-[9px] uppercase">
-              Simulated
-            </Badge>
-          </Button>
-          <Link
-            href="/transfers?new=1"
-            className="aa-press inline-flex h-10 items-center gap-1.5 rounded-lg bg-accent-primary px-3 text-xs font-medium text-accent-foreground hover:bg-accent-primary-hover md:h-8"
-          >
-            New Transfer
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+          {canMutate ? (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={simulating}
+                onClick={() => void handleSimulateCrmWon()}
+              >
+                {simulating ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
+                )}
+                Simulate CRM Deal Won
+                <Badge variant="warning" className="ml-0.5 px-1.5 py-0 text-[9px] uppercase">
+                  Simulated
+                </Badge>
+              </Button>
+              <Link
+                href="/transfers?new=1"
+                className="aa-press inline-flex h-10 items-center gap-1.5 rounded-lg bg-accent-primary px-3 text-xs font-medium text-accent-foreground hover:bg-accent-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:h-8"
+              >
+                New Transfer
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -304,7 +307,9 @@ export default function TreasuryOverviewPage() {
           <div className="min-h-0 overflow-hidden lg:col-span-5">
             <div className="h-full overflow-hidden rounded-xl border border-border-subtle bg-surface">
               <table className="w-full text-left text-xs">
-                <TableRowsSkeleton rows={6} columns={2} label="Loading triage queue" />
+                <tbody className="divide-y divide-border-subtle">
+                  <TableRowsSkeleton rows={6} columns={2} label="Loading triage queue" />
+                </tbody>
               </table>
             </div>
           </div>

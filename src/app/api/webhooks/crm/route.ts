@@ -30,9 +30,14 @@ export async function POST(req: NextRequest) {
       throw new AppError("NOT_FOUND", "Webhook endpoint not found or inactive.");
     }
 
-    const keyProvider = createStaticKeyProvider({
-      [endpoint.signing_secret_key_version]: getEnv().WEBHOOK_SIGNING_KEK,
-    });
+    const kek = getEnv().WEBHOOK_SIGNING_KEK;
+    const keyMap: Record<number, string> = {
+      [endpoint.signing_secret_key_version]: kek,
+    };
+    if (endpoint.previous_secret_key_version !== null) {
+      keyMap[endpoint.previous_secret_key_version] = kek;
+    }
+    const keyProvider = createStaticKeyProvider(keyMap);
     const currentSecret = await openSecret(
       endpoint.signing_secret_ciphertext,
       {
@@ -42,8 +47,15 @@ export async function POST(req: NextRequest) {
       },
       keyProvider,
     );
+    const isPrevWindowActive =
+      endpoint.previous_secret_ciphertext &&
+      endpoint.previous_secret_key_version !== null &&
+      (endpoint.previous_secret_expires_at === null ||
+        endpoint.previous_secret_expires_at > Date.now());
     const previousSecret =
-      endpoint.previous_secret_ciphertext && endpoint.previous_secret_key_version
+      isPrevWindowActive &&
+      endpoint.previous_secret_ciphertext &&
+      endpoint.previous_secret_key_version !== null
         ? await openSecret(
             endpoint.previous_secret_ciphertext,
             {

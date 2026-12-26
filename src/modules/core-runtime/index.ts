@@ -21,6 +21,10 @@ export {
   readJsonBody,
   requireIdempotencyKey,
 } from "@/lib/http";
+export {
+  assertValidMutationRequest,
+  type MutationGuardOptions,
+} from "@/lib/csrf";
 
 // Structurally identical to DbBatchPort BatchableStatement (keeps core-runtime acyclic).
 export interface CoreBatchStatement {
