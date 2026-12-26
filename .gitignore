@@ -13,9 +13,25 @@ next-env.d.ts
 *.sqlite-shm
 *.sqlite-wal
 
-# Environment files (allow template only)
+# Environment files (never commit any .env file, including .env.example)
 .env*
-!.env.example
+
+# AI agent instructions, markdown docs, specs, and planning files
+*.md
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+COPILOT.md
+CAPABILITY_MAP.md
+/.agents/
+/.claude/
+/.cursor/
+/.gemini/
+/.windsurf/
+/.github/copilot-instructions.md
+/docs/
+/specs/
+/tasks/
 
 # Testing & coverage
 /coverage/
